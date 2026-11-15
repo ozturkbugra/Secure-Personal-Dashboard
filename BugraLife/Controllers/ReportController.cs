@@ -92,7 +92,10 @@ namespace BugraLife.Controllers
 
             model.Movements.AddRange(incomes);
             model.Movements.AddRange(expenses);
-            model.Movements = model.Movements.OrderByDescending(x => x.Date).ToList();
+            model.Movements = model.Movements
+                .OrderByDescending(x => x.Date.Date)
+                .ThenByDescending(x => x.Id)
+                .ToList();
 
             model.TotalIncome = incomes.Sum(x => x.Amount);
             model.TotalExpense = expenses.Sum(x => x.Amount);
@@ -1094,6 +1097,424 @@ namespace BugraLife.Controllers
 
                 return Export(format, title, subtitle, headers, rows, summary);
             }
+        }
+
+        // ---------------------------------------------------------
+        // 9. TAHMİNİ AYLIK ÖDEME RAPORU
+        // ---------------------------------------------------------
+        private async Task<EstimatedMonthlyPaymentViewModel> BuildEstimatedMonthlyPayment(
+            int? year, int? month, int avgMonths, bool includeOther, int? refYear,
+            List<int>? typeIds, List<int>? personIds, bool fillViewBag)
+        {
+            int nowYear = DateTime.Now.Year;
+            int nowMonth = DateTime.Now.Month;
+            int validAvgMonths = (avgMonths == 6) ? 6 : 3;
+
+            var availableYears = await _context.Expenses
+                .AsNoTracking()
+                .Where(x => !x.is_bankmovement)
+                .Select(x => x.expense_date.Year)
+                .Distinct()
+                .ToListAsync();
+
+            if (!availableYears.Contains(nowYear))
+            {
+                availableYears.Add(nowYear);
+            }
+            availableYears = availableYears.OrderByDescending(x => x).ToList();
+
+            int selectedYear = (year.HasValue && year.Value > 0) ? year.Value : nowYear;
+            int selectedMonth = (month.HasValue && month.Value >= 1 && month.Value <= 12) ? month.Value : nowMonth;
+            int effectiveRefYear = refYear.HasValue ? refYear.Value : -1;
+
+            var allExpenseTypes = await _context.ExpenseTypes
+                .AsNoTracking()
+                .Where(x => !x.is_bank)
+                .OrderBy(x => x.expensetype_order)
+                .ToListAsync();
+
+            var allPersons = await _context.Persons
+                .AsNoTracking()
+                .Where(x => !x.is_bank)
+                .OrderBy(x => x.person_id)
+                .ToListAsync();
+
+            if (fillViewBag)
+            {
+                ViewBag.Persons = allPersons;
+            }
+
+            // 1. SABİT GİDERLER (Her zaman dahil - son 6 ödemenin ortalaması; o ay ödendiyse ödenen tutar)
+            var activeFixedExpenses = await _context.FixedExpenses
+                .AsNoTracking()
+                .Include(x => x.ExpenseType)
+                .Include(x => x.PaymentType)
+                .Where(x => x.is_active)
+                .OrderBy(x => x.payment_day)
+                .ToListAsync();
+
+            var fixedTypeIds = activeFixedExpenses
+                .Select(x => x.expensetype_id)
+                .Distinct()
+                .ToList();
+
+            var otherSelectableTypes = allExpenseTypes
+                .Where(x => !fixedTypeIds.Contains(x.expensetype_id))
+                .ToList();
+
+            if (fillViewBag)
+            {
+                ViewBag.ExpenseTypes = otherSelectableTypes;
+            }
+
+            var selectedMonthStart = new DateTime(selectedYear, selectedMonth, 1);
+            var selectedMonthEnd = selectedMonthStart.AddMonths(1);
+
+            var fixedExpenseHistory = await _context.Expenses
+                .AsNoTracking()
+                .Where(x => !x.is_bankmovement && fixedTypeIds.Contains(x.expensetype_id) && x.expense_date < selectedMonthEnd)
+                .OrderByDescending(x => x.expense_date)
+                .Select(x => new { x.expensetype_id, x.expense_amount, x.expense_date })
+                .ToListAsync();
+
+            var fixedByType = fixedExpenseHistory
+                .GroupBy(x => x.expensetype_id)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var fixedItems = new List<FixedExpenseEstimateItem>();
+            foreach (var fe in activeFixedExpenses)
+            {
+                fixedByType.TryGetValue(fe.expensetype_id, out var txs);
+                txs ??= new();
+
+                var paidInMonthTxs = txs
+                    .Where(x => x.expense_date >= selectedMonthStart && x.expense_date < selectedMonthEnd)
+                    .ToList();
+
+                bool isPaid = paidInMonthTxs.Any();
+                decimal paidAmount = paidInMonthTxs.Sum(x => x.expense_amount);
+
+                var pastSamples = txs
+                    .Where(x => x.expense_date < selectedMonthStart)
+                    .Take(validAvgMonths)
+                    .ToList();
+
+                if (!pastSamples.Any() && isPaid)
+                {
+                    pastSamples = paidInMonthTxs.Take(validAvgMonths).ToList();
+                }
+
+                decimal avgAmount = pastSamples.Any()
+                    ? Math.Round(pastSamples.Average(x => x.expense_amount), 2)
+                    : 0m;
+
+                decimal effectiveAmount = isPaid ? paidAmount : avgAmount;
+
+                fixedItems.Add(new FixedExpenseEstimateItem
+                {
+                    FixedExpenseId = fe.fixedexpense_id,
+                    ExpenseTypeId = fe.expensetype_id,
+                    ExpenseName = fe.ExpenseType?.expensetype_name ?? "Bilinmiyor",
+                    PaymentDay = fe.payment_day,
+                    FrequencyCount = fe.frequency_count,
+                    PaymentAccountName = fe.PaymentType?.paymenttype_name,
+                    PaymentIsCreditCard = fe.PaymentType?.is_creditcard ?? false,
+                    IsPaidInSelectedMonth = isPaid,
+                    PaidAmountInSelectedMonth = paidAmount,
+                    AverageAmount = avgAmount,
+                    SampleCount = pastSamples.Count,
+                    EffectiveAmount = effectiveAmount,
+                    LastPaymentDate = txs.FirstOrDefault()?.expense_date
+                });
+            }
+
+            // 2. KREDİ KARTLARI (Hesap kesim tarihinden seçilen ayın kesim tarihine kadar)
+            var creditCards = await _context.PaymentTypes
+                .AsNoTracking()
+                .Where(x => !x.is_bank && x.is_creditcard)
+                .OrderBy(x => x.paymenttype_order)
+                .ToListAsync();
+
+            var cardRanges = new List<(PaymentType Card, DateTime Start, DateTime End)>();
+            var prevMonthBase = selectedMonthStart.AddMonths(-1);
+
+            foreach (var card in creditCards)
+            {
+                DateTime periodStart;
+                DateTime periodEnd;
+
+                if (card.statement_day.HasValue && card.statement_day.Value >= 1 && card.statement_day.Value <= 31)
+                {
+                    int sDay = card.statement_day.Value;
+                    int startDay = Math.Min(sDay, DateTime.DaysInMonth(prevMonthBase.Year, prevMonthBase.Month));
+                    int endDay = Math.Min(sDay, DateTime.DaysInMonth(selectedYear, selectedMonth));
+                    periodStart = new DateTime(prevMonthBase.Year, prevMonthBase.Month, startDay);
+                    periodEnd = new DateTime(selectedYear, selectedMonth, endDay);
+                }
+                else
+                {
+                    periodStart = selectedMonthStart;
+                    periodEnd = selectedMonthEnd;
+                }
+
+                cardRanges.Add((card, periodStart, periodEnd));
+            }
+
+            var creditCardItems = new List<CreditCardCycleEstimateItem>();
+            if (cardRanges.Any())
+            {
+                var cardIds = cardRanges.Select(c => c.Card.paymenttype_id).ToList();
+                var minStart = cardRanges.Min(c => c.Start);
+                var maxEnd = cardRanges.Max(c => c.End);
+
+                var ccExpenses = await _context.Expenses
+                    .AsNoTracking()
+                    .Include(x => x.ExpenseType)
+                    .Include(x => x.Person)
+                    .Where(x => !x.is_bankmovement
+                        && cardIds.Contains(x.paymenttype_id)
+                        && x.expense_date >= minStart
+                        && x.expense_date < maxEnd)
+                    .OrderByDescending(x => x.expense_date)
+                    .ToListAsync();
+
+                foreach (var (card, start, end) in cardRanges)
+                {
+                    var txs = ccExpenses
+                        .Where(x => x.paymenttype_id == card.paymenttype_id
+                            && x.expense_date >= start
+                            && x.expense_date < end)
+                        .Select(x => new EstimatedExpenseTxItem
+                        {
+                            ExpenseId = x.expense_id,
+                            ExpenseDate = x.expense_date,
+                            CategoryId = x.expensetype_id,
+                            CategoryName = x.ExpenseType?.expensetype_name ?? "Diğer",
+                            PersonName = x.Person?.person_name ?? "-",
+                            Description = x.expense_description ?? "",
+                            Amount = x.expense_amount
+                        })
+                        .ToList();
+
+                    creditCardItems.Add(new CreditCardCycleEstimateItem
+                    {
+                        PaymentTypeId = card.paymenttype_id,
+                        CardName = card.paymenttype_name ?? "Kredi Kartı",
+                        StatementDay = card.statement_day,
+                        PeriodStart = start,
+                        PeriodEnd = end,
+                        TotalAmount = txs.Sum(t => t.Amount),
+                        TransactionCount = txs.Count,
+                        Transactions = txs
+                    });
+                }
+            }
+
+            // 3. DİĞER GİDERLER (İsteğe bağlı & içeriden filtrelenebilir - MonthlyCategoryExpenses mantığı)
+            List<int> validSelectedTypeIds;
+            if (typeIds == null || !typeIds.Any())
+            {
+                validSelectedTypeIds = otherSelectableTypes
+                    .Select(x => x.expensetype_id)
+                    .ToList();
+            }
+            else
+            {
+                validSelectedTypeIds = typeIds
+                    .Where(x => x > 0 && !fixedTypeIds.Contains(x))
+                    .ToList();
+            }
+
+            List<int> validSelectedPersonIds;
+            if (personIds == null || !personIds.Any())
+            {
+                validSelectedPersonIds = allPersons.Select(x => x.person_id).ToList();
+            }
+            else
+            {
+                validSelectedPersonIds = personIds.Where(x => x > 0).ToList();
+            }
+
+            var otherCategories = new List<OtherCategoryEstimateItem>();
+            int activeMonthsCount = 0;
+
+            if (includeOther)
+            {
+                var baseRefQuery = _context.Expenses
+                    .AsNoTracking()
+                    .Where(x => !x.is_bankmovement);
+
+                if (effectiveRefYear == -1)
+                {
+                    var windowStart = selectedMonthStart.AddMonths(-validAvgMonths);
+                    baseRefQuery = baseRefQuery.Where(x => x.expense_date >= windowStart && x.expense_date < selectedMonthStart);
+                }
+                else if (effectiveRefYear > 0)
+                {
+                    baseRefQuery = baseRefQuery.Where(x => x.expense_date.Year == effectiveRefYear);
+                }
+
+                if (validSelectedPersonIds.Count < allPersons.Count)
+                {
+                    baseRefQuery = baseRefQuery.Where(x => validSelectedPersonIds.Contains(x.person_id));
+                }
+
+                activeMonthsCount = await baseRefQuery
+                    .Select(x => new { x.expense_date.Year, x.expense_date.Month })
+                    .Distinct()
+                    .CountAsync();
+
+                if (activeMonthsCount == 0) activeMonthsCount = 1;
+
+                var filteredRefQuery = baseRefQuery
+                    .Include(x => x.ExpenseType)
+                    .Where(x => validSelectedTypeIds.Contains(x.expensetype_id));
+
+                var rawOtherExpenses = await filteredRefQuery.ToListAsync();
+
+                var selectedMonthOtherTotals = await _context.Expenses
+                    .AsNoTracking()
+                    .Where(x => !x.is_bankmovement
+                        && x.expense_date >= selectedMonthStart
+                        && x.expense_date < selectedMonthEnd
+                        && validSelectedTypeIds.Contains(x.expensetype_id)
+                        && (validSelectedPersonIds.Count == allPersons.Count || validSelectedPersonIds.Contains(x.person_id)))
+                    .GroupBy(x => x.expensetype_id)
+                    .Select(g => new { TypeId = g.Key, Total = g.Sum(x => x.expense_amount) })
+                    .ToDictionaryAsync(x => x.TypeId, x => x.Total);
+
+                var ccCountedByCategory = creditCardItems
+                    .SelectMany(c => c.Transactions)
+                    .GroupBy(t => t.CategoryId)
+                    .ToDictionary(g => g.Key, g => g.Sum(t => t.Amount));
+
+                otherCategories = rawOtherExpenses
+                    .GroupBy(x => new { x.expensetype_id, Name = x.ExpenseType?.expensetype_name ?? "Diğer" })
+                    .Select(g =>
+                    {
+                        decimal refTotal = g.Sum(x => x.expense_amount);
+                        decimal monthlyAvg = Math.Round(refTotal / activeMonthsCount, 2);
+                        ccCountedByCategory.TryGetValue(g.Key.expensetype_id, out decimal ccCounted);
+                        decimal remainingEst = Math.Max(0m, monthlyAvg - ccCounted);
+                        selectedMonthOtherTotals.TryGetValue(g.Key.expensetype_id, out decimal actualMonth);
+                        return new OtherCategoryEstimateItem
+                        {
+                            CategoryId = g.Key.expensetype_id,
+                            CategoryName = g.Key.Name,
+                            ReferenceTotal = refTotal,
+                            MonthlyAverage = monthlyAvg,
+                            CreditCardCountedAmount = ccCounted,
+                            RemainingEstimate = remainingEst,
+                            SelectedMonthActual = actualMonth,
+                            TransactionCount = g.Count(),
+                            IsFixedCategory = false
+                        };
+                    })
+                    .OrderByDescending(x => x.RemainingEstimate)
+                    .ThenByDescending(x => x.MonthlyAverage)
+                    .ToList();
+            }
+
+            return new EstimatedMonthlyPaymentViewModel
+            {
+                SelectedYear = selectedYear,
+                SelectedMonth = selectedMonth,
+                SelectedMonthName = TurkishMonths[selectedMonth - 1],
+                AvailableYears = availableYears,
+                AvgMonths = validAvgMonths,
+                IncludeOtherExpenses = includeOther,
+                ReferenceYear = effectiveRefYear,
+                SelectedOtherTypeIds = validSelectedTypeIds,
+                SelectedPersonIds = validSelectedPersonIds,
+                FixedExpenseTypeIds = fixedTypeIds,
+                CreditCards = creditCardItems,
+                TotalCreditCardAmount = creditCardItems.Sum(x => x.TotalAmount),
+                FixedExpenses = fixedItems,
+                TotalFixedEstimatedAmount = fixedItems.Sum(x => x.EffectiveAmount),
+                TotalFixedPaidAmount = fixedItems.Where(x => x.IsPaidInSelectedMonth).Sum(x => x.PaidAmountInSelectedMonth),
+                TotalFixedRemainingEstimate = fixedItems.Where(x => !x.IsPaidInSelectedMonth).Sum(x => x.AverageAmount),
+                OtherCategories = otherCategories,
+                ReferenceActiveMonthsCount = activeMonthsCount,
+                TotalOtherEstimatedAmount = includeOther ? otherCategories.Sum(x => x.RemainingEstimate) : 0m
+            };
+        }
+
+        public async Task<IActionResult> EstimatedMonthlyPayment(
+            int? year, int? month, int avgMonths = 3, bool includeOther = false, int? refYear = null,
+            List<int>? typeIds = null, List<int>? personIds = null)
+            => View(await BuildEstimatedMonthlyPayment(year, month, avgMonths, includeOther, refYear, typeIds, personIds, true));
+
+        public async Task<IActionResult> EstimatedMonthlyPaymentExport(
+            string format, int? year, int? month, int avgMonths = 3, bool includeOther = false, int? refYear = null,
+            List<int>? typeIds = null, List<int>? personIds = null)
+        {
+            var model = await BuildEstimatedMonthlyPayment(year, month, avgMonths, includeOther, refYear, typeIds, personIds, false);
+
+            string title = $"Tahmini Aylık Ödeme Raporu - {model.SelectedMonthName} {model.SelectedYear}";
+            string subtitle = $"Toplam Tahmini Ödeme: {ReportExport.Money(model.GrandTotalEstimatedPayment)}";
+
+            var headers = new[] { "Bölüm", "Kalem / Kategori", "Dönem / Detay", "Durum", "Tahmini / Tutar" };
+            var rows = new List<string[]>();
+
+            foreach (var cc in model.CreditCards)
+            {
+                string periodStr = $"{cc.PeriodStart:dd.MM.yyyy} - {cc.PeriodEnd.AddDays(-1):dd.MM.yyyy}";
+                string dayInfo = cc.StatementDay.HasValue ? $"Kesim: Ayın {cc.StatementDay}'i" : "Takvim Ayı";
+                rows.Add(new[]
+                {
+                    "Kredi Kartı",
+                    cc.CardName,
+                    $"{periodStr} ({dayInfo})",
+                    $"{cc.TransactionCount} işlem",
+                    ReportExport.Money(cc.TotalAmount)
+                });
+            }
+
+            foreach (var fe in model.FixedExpenses)
+            {
+                string status = fe.IsPaidInSelectedMonth
+                    ? "Bu Ay Ödendi"
+                    : $"Tahmini (Son {fe.SampleCount} ödeme ort.)";
+                string detail = $"Ödeme Günü: Ayın {fe.PaymentDay}'i" +
+                    (!string.IsNullOrEmpty(fe.PaymentAccountName) ? $" · {fe.PaymentAccountName}" : "");
+                rows.Add(new[]
+                {
+                    "Sabit Gider",
+                    fe.ExpenseName,
+                    detail,
+                    status,
+                    ReportExport.Money(fe.EffectiveAmount)
+                });
+            }
+
+            if (model.IncludeOtherExpenses)
+            {
+                string refTitle = model.ReferenceYear == -1
+                    ? $"Son {model.AvgMonths} Ay"
+                    : (model.ReferenceYear > 0 ? $"{model.ReferenceYear}" : "Tüm Yıllar");
+                foreach (var oc in model.OtherCategories)
+                {
+                    rows.Add(new[]
+                    {
+                        "Diğer Gider (Kalan Tahmin)",
+                        oc.CategoryName,
+                        $"Ref: {refTitle} ({model.ReferenceActiveMonthsCount} ay)",
+                        $"Ort: {ReportExport.Money(oc.MonthlyAverage)} / KK: -{ReportExport.Money(oc.CreditCardCountedAmount)}",
+                        ReportExport.Money(oc.RemainingEstimate)
+                    });
+                }
+            }
+
+            var summary = new List<(string label, string value)>
+            {
+                ("Dönem", $"{model.SelectedMonthName} {model.SelectedYear}"),
+                ("Kredi Kartları Toplamı", ReportExport.Money(model.TotalCreditCardAmount)),
+                ("Sabit Giderler Toplamı", ReportExport.Money(model.TotalFixedEstimatedAmount)),
+                ("Diğer Giderler (İsteğe Bağlı)", model.IncludeOtherExpenses ? ReportExport.Money(model.TotalOtherEstimatedAmount) : "Dahil Edilmedi"),
+                ("GENEL TAHMİNİ ÖDEME", ReportExport.Money(model.GrandTotalEstimatedPayment))
+            };
+
+            return Export(format, title, subtitle, headers, rows, summary);
         }
 
         // ---------------------------------------------------------

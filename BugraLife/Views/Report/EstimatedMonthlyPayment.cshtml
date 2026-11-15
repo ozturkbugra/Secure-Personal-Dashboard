@@ -1,0 +1,614 @@
+@model EstimatedMonthlyPaymentViewModel
+
+@{
+    ViewData["Title"] = "Tahmini Aylık Ödeme";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var trCulture = new System.Globalization.CultureInfo("tr-TR");
+    string[] monthNames = new[] { "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık" };
+    string refYearDisplay = Model.ReferenceYear == -1
+        ? $"Son {Model.AvgMonths} Ay"
+        : (Model.ReferenceYear > 0 ? $"{Model.ReferenceYear} Yılı" : "Tüm Yıllar");
+}
+
+<style>
+    .est-stat-card {
+        border-radius: 14px;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        border: 1px solid var(--border-color) !important;
+        background-color: var(--card-bg) !important;
+        color: var(--text-color) !important;
+    }
+    .est-stat-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 10px 20px rgba(0,0,0,0.12);
+    }
+
+    .month-pills-grid {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+    @@media (max-width: 1199.98px) {
+        .month-pills-grid {
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
+    }
+    @@media (max-width: 575.98px) {
+        .month-pills-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+    .month-pill-btn {
+        border-radius: 10px;
+        padding: 0.55rem 0.4rem;
+        text-align: center;
+        transition: all 0.2s ease;
+        border: 1px solid var(--border-color);
+        background: var(--card-bg);
+        color: var(--text-color);
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+        font-weight: 600;
+        font-size: 0.85rem;
+    }
+    .month-pill-btn:hover {
+        border-color: #667eea;
+        background-color: rgba(102, 126, 234, 0.12);
+        color: #667eea;
+        transform: translateY(-2px);
+    }
+    .month-pill-btn.active {
+        background: linear-gradient(135deg, #667eea, #5a67d8) !important;
+        color: #ffffff !important;
+        border-color: #667eea !important;
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.35);
+    }
+
+    .est-table thead th {
+        background-color: var(--input-bg) !important;
+        color: var(--text-color) !important;
+        border-color: var(--border-color) !important;
+        font-size: 0.82rem;
+        padding: 0.75rem;
+    }
+    .est-table tbody td,
+    .est-table tfoot td {
+        background-color: var(--card-bg) !important;
+        color: var(--text-color) !important;
+        border-color: var(--border-color) !important;
+        padding: 0.75rem;
+        vertical-align: middle;
+    }
+    .est-table tfoot td {
+        background-color: var(--input-bg) !important;
+        font-weight: 700;
+    }
+
+    .cc-cycle-card {
+        border: 1px solid var(--border-color) !important;
+        background-color: var(--card-bg) !important;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    .cc-cycle-header {
+        background: rgba(102, 126, 234, 0.08);
+        border-bottom: 1px solid var(--border-color);
+        cursor: pointer;
+    }
+    .cc-cycle-header:hover {
+        background: rgba(102, 126, 234, 0.14);
+    }
+</style>
+
+<div class="container-fluid px-4 mt-4 mb-5">
+
+    <!-- BAŞLIK & EXPORT -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div class="d-flex align-items-center">
+            <div class="p-3 rounded-circle me-3" style="background-color: rgba(102, 126, 234, 0.12); color: #667eea;">
+                <i class="bi bi-calculator-fill fs-3"></i>
+            </div>
+            <div>
+                <h3 class="fw-bold mb-0 text-theme">Tahmini Aylık Ödeme</h3>
+                <span class="text-theme-muted small">
+                    Seçilen ay için kredi kartı kesim dönemi giderleri, ortalama sabit giderler ve isteğe bağlı kategori ortalamaları.
+                </span>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <a href="/Report/MonthlyCategoryExpenses?year=@Model.SelectedYear&month=@Model.SelectedMonth" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-calendar3-range me-1"></i> Aylık Kategori Raporu
+            </a>
+            <button type="submit" form="estimateForm" formaction="/Report/EstimatedMonthlyPaymentExport" name="format" value="excel" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-file-earmark-excel me-1"></i> Excel
+            </button>
+            <button type="submit" form="estimateForm" formaction="/Report/EstimatedMonthlyPaymentExport" name="format" value="pdf" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-file-earmark-pdf me-1"></i> PDF
+            </button>
+        </div>
+    </div>
+
+    <!-- ANA FORM (DÖNEM SEÇİMİ + İSTEĞE BAĞLI FİLTRELER) -->
+    <form id="estimateForm" method="get" action="/Report/EstimatedMonthlyPayment">
+        <input type="hidden" id="monthInput" name="month" value="@Model.SelectedMonth" />
+
+        <!-- YIL, ORTALAMA BAZI & AY SEÇİCİ -->
+        <div class="card shadow-sm border-theme bg-theme-card mb-4">
+            <div class="card-body p-3 p-md-4">
+                <div class="row g-3 align-items-end mb-3 pb-3 border-bottom border-theme">
+                    <div class="col-6 col-md-3 col-lg-2">
+                        <label class="form-label fw-bold small text-theme-muted mb-1">
+                            <i class="bi bi-calendar-event me-1"></i>Yıl
+                        </label>
+                        <select class="form-select fw-semibold" name="year" id="yearSelect" onchange="document.getElementById('estimateForm').submit();">
+                            @foreach (var y in Model.AvailableYears)
+                            {
+                                <!option value="@y" @(Model.SelectedYear == y ? "selected" : "")>@y</!option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-3">
+                        <label class="form-label fw-bold small text-theme-muted mb-1">
+                            <i class="bi bi-clock-history me-1"></i>Ortalama Bazı
+                        </label>
+                        <select class="form-select fw-semibold" name="avgMonths" id="avgMonthsSelect" onchange="document.getElementById('estimateForm').submit();">
+                            <!option value="3" @(Model.AvgMonths == 3 ? "selected" : "")>Son 3 Ay</!option>
+                            <!option value="6" @(Model.AvgMonths == 6 ? "selected" : "")>Son 6 Ay</!option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-5 col-lg-7 text-md-end">
+                        <span class="badge border border-theme text-theme-muted fw-normal px-3 py-2">
+                            <i class="bi bi-info-circle me-1 text-primary"></i>
+                            Seçili Dönem: <strong class="text-theme">@Model.SelectedMonthName @Model.SelectedYear</strong> · Baz: <strong class="text-theme">Son @Model.AvgMonths Ay</strong>
+                        </span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label fw-bold small text-theme-muted mb-2">
+                        <i class="bi bi-calendar-month me-1"></i>Ay Seçin (Tıkladığınızda otomatik hesaplanır)
+                    </label>
+                    <div class="month-pills-grid">
+                        @for (int i = 0; i < 12; i++)
+                        {
+                            int mNum = i + 1;
+                            bool isActive = (mNum == Model.SelectedMonth);
+                            <button type="button"
+                                    class="month-pill-btn @(isActive ? "active" : "")"
+                                    onclick="selectMonth(@mNum)">
+                                @monthNames[i]
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ÖZET KPI KARTLARI -->
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6 col-xl-3">
+                <div class="card h-100 shadow-sm est-stat-card border-start border-4" style="border-left-color: #667eea !important;">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-theme-muted small fw-bold text-uppercase">Tahmini Aylık Ödeme</span>
+                            <span class="p-2 rounded" style="background-color: rgba(102, 126, 234, 0.12); color: #667eea;">
+                                <i class="bi bi-cash-coin"></i>
+                            </span>
+                        </div>
+                        <h3 class="fw-bold mb-1" style="color: #667eea;">@Model.GrandTotalEstimatedPayment.ToString("N2", trCulture) ₺</h3>
+                        <small class="text-theme-muted">@Model.SelectedMonthName @Model.SelectedYear toplam öngörü</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-sm-6 col-xl-3">
+                <div class="card h-100 shadow-sm est-stat-card border-start border-4 border-danger">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-theme-muted small fw-bold text-uppercase">Kredi Kartları (Kesim)</span>
+                            <span class="p-2 rounded bg-danger bg-opacity-10 text-danger">
+                                <i class="bi bi-credit-card-2-back"></i>
+                            </span>
+                        </div>
+                        <h3 class="fw-bold mb-1 text-danger">@Model.TotalCreditCardAmount.ToString("N2", trCulture) ₺</h3>
+                        <small class="text-theme-muted">@Model.CreditCards.Count adet kredi kartı dönemi</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-sm-6 col-xl-3">
+                <div class="card h-100 shadow-sm est-stat-card border-start border-4 border-warning">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-theme-muted small fw-bold text-uppercase">Ortalama Sabit Gider</span>
+                            <span class="p-2 rounded bg-warning bg-opacity-10 text-warning">
+                                <i class="bi bi-pin-angle-fill"></i>
+                            </span>
+                        </div>
+                        <h3 class="fw-bold mb-1 text-warning">@Model.TotalFixedEstimatedAmount.ToString("N2", trCulture) ₺</h3>
+                        <small class="text-theme-muted">
+                            Ödenen: @Model.TotalFixedPaidAmount.ToString("N0", trCulture) ₺ · Kalan: @Model.TotalFixedRemainingEstimate.ToString("N0", trCulture) ₺
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-sm-6 col-xl-3">
+                <div class="card h-100 shadow-sm est-stat-card border-start border-4 border-info">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-theme-muted small fw-bold text-uppercase">Diğer Giderler (Opsiyonel)</span>
+                            <span class="p-2 rounded bg-info bg-opacity-10 text-info">
+                                <i class="bi bi-tags-fill"></i>
+                            </span>
+                        </div>
+                        @if (Model.IncludeOtherExpenses)
+                        {
+                            <h3 class="fw-bold mb-1 text-info">@Model.TotalOtherEstimatedAmount.ToString("N2", trCulture) ₺</h3>
+                            <small class="text-theme-muted">@Model.OtherCategories.Count kategori · @refYearDisplay ort.</small>
+                        }
+                        else
+                        {
+                            <h4 class="fw-bold mb-1 text-theme-muted">Dahil Edilmedi</h4>
+                            <small class="text-theme-muted">Aşağıdan isteğe bağlı açabilirsiniz</small>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 1. KREDİ KARTLARI (HESAP KESİM DÖNEMİ) -->
+        <div class="card shadow-sm border-theme bg-theme-card mb-4">
+            <div class="card-header bg-transparent border-theme d-flex flex-wrap justify-content-between align-items-center py-3 px-4">
+                <div>
+                    <h5 class="fw-bold mb-0 text-theme">
+                        <i class="bi bi-credit-card-fill me-2 text-danger"></i>1. Kredi Kartları — Hesap Kesim Dönemi Giderleri
+                    </h5>
+                    <small class="text-theme-muted">
+                        Her kartın önceki ay hesap kesim gününden @Model.SelectedMonthName ayındaki hesap kesim gününe kadar olan harcamaları (taksitler dahil).
+                    </small>
+                </div>
+                <span class="badge bg-danger bg-opacity-10 text-danger fs-6 px-3 py-2">
+                    Toplam: @Model.TotalCreditCardAmount.ToString("N2", trCulture) ₺
+                </span>
+            </div>
+            <div class="card-body p-4">
+                @if (!Model.CreditCards.Any())
+                {
+                    <div class="text-center py-4 text-theme-muted">
+                        Tanımlı kredi kartı bulunamadı.
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-3">
+                        @foreach (var cc in Model.CreditCards)
+                        {
+                            string collapseId = $"ccCollapse_{cc.PaymentTypeId}";
+                            string periodDisplay = $"{cc.PeriodStart:dd.MM.yyyy} – {cc.PeriodEnd.AddDays(-1):dd.MM.yyyy}";
+                            <div class="cc-cycle-card">
+                                <div class="cc-cycle-header p-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
+                                     data-bs-toggle="collapse" data-bs-target="#@collapseId" aria-expanded="false">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <i class="bi bi-chevron-down text-theme-muted"></i>
+                                        <span class="fw-bold text-theme fs-6">@cc.CardName</span>
+                                        @if (cc.StatementDay.HasValue)
+                                        {
+                                            <span class="badge bg-primary bg-opacity-10 text-primary">
+                                                Kesim: Ayın @cc.StatementDay'i
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary bg-opacity-10 text-theme-muted">
+                                                Kesim Günü Yok (Takvim Ayı)
+                                            </span>
+                                        }
+                                        <span class="badge border border-theme text-theme-muted fw-normal">
+                                            <i class="bi bi-calendar-range me-1"></i>@periodDisplay
+                                        </span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-3">
+                                        <span class="small text-theme-muted">@cc.TransactionCount işlem</span>
+                                        <span class="fw-bold text-danger fs-5">@cc.TotalAmount.ToString("N2", trCulture) ₺</span>
+                                    </div>
+                                </div>
+                                <div class="collapse" id="@collapseId">
+                                    @if (!cc.Transactions.Any())
+                                    {
+                                        <div class="p-3 text-center text-theme-muted small">
+                                            Bu hesap kesim döneminde harcama bulunmuyor.
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="table-responsive">
+                                            <table class="table table-hover est-table mb-0">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Tarih</th>
+                                                        <th>Kategori</th>
+                                                        <th>Kişi</th>
+                                                        <th>Açıklama</th>
+                                                        <th class="text-end">Tutar</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var tx in cc.Transactions)
+                                                    {
+                                                        <tr>
+                                                            <td>@tx.ExpenseDate.ToString("dd.MM.yyyy")</td>
+                                                            <td><span class="badge bg-danger bg-opacity-10 text-danger">@tx.CategoryName</span></td>
+                                                            <td>@tx.PersonName</td>
+                                                            <td>@(string.IsNullOrWhiteSpace(tx.Description) ? "-" : tx.Description)</td>
+                                                            <td class="text-end fw-bold text-danger">@tx.Amount.ToString("N2", trCulture) ₺</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- 2. SABİT GİDERLER (KESİN - ORTALAMA TAHMİNİ SABİT GİDER) -->
+        <div class="card shadow-sm border-theme bg-theme-card mb-4">
+            <div class="card-header bg-transparent border-theme d-flex flex-wrap justify-content-between align-items-center py-3 px-4">
+                <div>
+                    <h5 class="fw-bold mb-0 text-theme">
+                        <i class="bi bi-pin-angle-fill me-2 text-warning"></i>2. Ortalama Tahmini Sabit Giderler (Kesin)
+                    </h5>
+                    <small class="text-theme-muted">
+                        Aktif sabit giderlerin son @Model.AvgMonths ödemesinin ortalaması esas alınır; seçilen ayda ödenmişse gerçekleşen tutar gösterilir.
+                    </small>
+                </div>
+                <span class="badge bg-warning bg-opacity-10 text-warning fs-6 px-3 py-2">
+                    Toplam: @Model.TotalFixedEstimatedAmount.ToString("N2", trCulture) ₺
+                </span>
+            </div>
+            <div class="card-body p-0">
+                @if (!Model.FixedExpenses.Any())
+                {
+                    <div class="p-4 text-center text-theme-muted">
+                        Aktif sabit gider tanımı bulunamadı.
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover est-table mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Sabit Gider</th>
+                                    <th>Ödeme Günü</th>
+                                    <th>Ödeme Hesabı</th>
+                                    <th>Durum (@Model.SelectedMonthName)</th>
+                                    <th class="text-end">Son Ödemeler Ort.</th>
+                                    <th class="text-end">Tahmine Eklenen</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var fe in Model.FixedExpenses)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="fw-bold text-theme">@fe.ExpenseName</div>
+                                            @if (fe.FrequencyCount > 0 && fe.FrequencyCount < 12)
+                                            {
+                                                <small class="text-theme-muted">Yılda @fe.FrequencyCount kez</small>
+                                            }
+                                        </td>
+                                        <td>Ayın @fe.PaymentDay'i</td>
+                                        <td>
+                                            @if (!string.IsNullOrEmpty(fe.PaymentAccountName))
+                                            {
+                                                <span class="badge border border-theme text-theme fw-normal">
+                                                    @if (fe.PaymentIsCreditCard)
+                                                    {
+                                                        <i class="bi bi-credit-card me-1 text-danger"></i>
+                                                    }
+                                                    @fe.PaymentAccountName
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-theme-muted">-</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (fe.IsPaidInSelectedMonth)
+                                            {
+                                                <span class="badge bg-success bg-opacity-10 text-success">
+                                                    <i class="bi bi-check-circle-fill me-1"></i>Ödendi (@fe.PaidAmountInSelectedMonth.ToString("N2", trCulture) ₺)
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-warning bg-opacity-10 text-warning">
+                                                    <i class="bi bi-hourglass-split me-1"></i>Tahmini (Son @fe.SampleCount ödeme)
+                                                </span>
+                                            }
+                                        </td>
+                                        <td class="text-end text-theme-muted">
+                                            @fe.AverageAmount.ToString("N2", trCulture) ₺
+                                        </td>
+                                        <td class="text-end fw-bold @(fe.IsPaidInSelectedMonth ? "text-success" : "text-warning")">
+                                            @fe.EffectiveAmount.ToString("N2", trCulture) ₺
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td colspan="5" class="text-end">SABİT GİDERLER TOPLAMI:</td>
+                                    <td class="text-end text-warning">@Model.TotalFixedEstimatedAmount.ToString("N2", trCulture) ₺</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- 3. DİĞER GİDERLER (İSTEĞE BAĞLI & FİLTRELENEBİLİR - MonthlyCategoryExpenses MANTIĞI) -->
+        <div class="card shadow-sm border-theme bg-theme-card mb-4">
+            <div class="card-header bg-transparent border-theme d-flex flex-wrap justify-content-between align-items-center py-3 px-4 gap-3">
+                <div>
+                    <div class="form-check form-switch d-flex align-items-center gap-2 mb-0 ps-0">
+                        <input class="form-check-input ms-0" type="checkbox" role="switch"
+                               id="includeOtherSwitch" name="includeOther" value="true"
+                               @(Model.IncludeOtherExpenses ? "checked" : "")
+                               onchange="document.getElementById('estimateForm').submit();"
+                               style="width: 2.6em; height: 1.35em; cursor: pointer;" />
+                        <label class="form-check-label fw-bold text-theme fs-5" for="includeOtherSwitch" style="cursor: pointer;">
+                            <i class="bi bi-sliders me-1 text-info"></i>3. Diğer Giderler (İsteğe Bağlı — Kategori Ortalaması)
+                        </label>
+                    </div>
+                    <small class="text-theme-muted d-block mt-1">
+                        Açıldığında seçilen kategorilerin aylık ortalamasından, kredi kartı kesim döneminde o kategoride zaten harcanmış tutar düşülür ve kalan tahmin eklenir. Sabit gider kategorileri bu listede yer almaz.
+                    </small>
+                </div>
+
+                @if (Model.IncludeOtherExpenses)
+                {
+                    <span class="badge bg-info bg-opacity-10 text-info fs-6 px-3 py-2">
+                        Toplam: @Model.TotalOtherEstimatedAmount.ToString("N2", trCulture) ₺
+                    </span>
+                }
+            </div>
+
+            <div class="card-body">
+                <!-- İÇERİDEN FİLTRELEME ALANI -->
+                <div class="row g-3 align-items-end mb-3">
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small text-theme-muted">
+                            <i class="bi bi-calendar3 me-1"></i>Ortalama Referans Dönemi
+                        </label>
+                        <select class="form-select fw-semibold" name="refYear">
+                            <!option value="-1" @(Model.ReferenceYear == -1 ? "selected" : "")>Üstteki Seçim (Son @Model.AvgMonths Ay)</!option>
+                            <!option value="0" @(Model.ReferenceYear == 0 ? "selected" : "")>TÜM YILLAR</!option>
+                            @foreach (var y in Model.AvailableYears)
+                            {
+                                <!option value="@y" @(Model.ReferenceYear == y ? "selected" : "")>@y</!option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small text-theme-muted">
+                            <i class="bi bi-person me-1"></i>Kişi Filtresi
+                        </label>
+                        <select class="aga-select" id="personSelect" name="personIds" multiple="multiple">
+                            @if (ViewBag.Persons != null)
+                            {
+                                @foreach (var p in ViewBag.Persons as List<Person>)
+                                {
+                                    bool isSelected = Model.SelectedPersonIds != null && Model.SelectedPersonIds.Contains(p.person_id);
+                                    <!option value="@p.person_id" @(isSelected ? "selected" : "")>@p.person_name</!option>
+                                }
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-theme-muted">
+                            <i class="bi bi-tags me-1"></i>Gider Türleri (İçeriden Filtrele)
+                        </label>
+                        <select class="aga-select" id="typeSelect" name="typeIds" multiple="multiple">
+                            @if (ViewBag.ExpenseTypes != null)
+                            {
+                                @foreach (var t in ViewBag.ExpenseTypes as List<ExpenseType>)
+                                {
+                                    bool isSelected = Model.SelectedOtherTypeIds != null && Model.SelectedOtherTypeIds.Contains(t.expensetype_id);
+                                    <!option value="@t.expensetype_id" @(isSelected ? "selected" : "")>@t.expensetype_name</!option>
+                                }
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-info text-white w-100 fw-bold"
+                                onclick="document.getElementById('includeOtherSwitch').checked = true;">
+                            <i class="bi bi-funnel-fill me-1"></i>Hesapla
+                        </button>
+                    </div>
+                </div>
+
+                @if (Model.IncludeOtherExpenses)
+                {
+                    if (!Model.OtherCategories.Any())
+                    {
+                        <div class="text-center py-4 text-theme-muted">
+                            Seçilen kriterlere uygun harcama bulunamadı.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="table-responsive mt-3">
+                            <table class="table table-hover est-table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Gider Türü</th>
+                                        <th class="text-end">Referans Toplam (@refYearDisplay)</th>
+                                        <th class="text-end">Aylık Ortalama</th>
+                                        <th class="text-end">Kredi Kartı (Kesim)</th>
+                                        <th class="text-end">Tahmine Eklenen (Kalan)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var oc in Model.OtherCategories)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <span class="fw-bold text-theme">@oc.CategoryName</span>
+                                                <small class="text-theme-muted d-block">@oc.TransactionCount işlem</small>
+                                            </td>
+                                            <td class="text-end text-theme-muted">@oc.ReferenceTotal.ToString("N2", trCulture) ₺</td>
+                                            <td class="text-end text-theme">@oc.MonthlyAverage.ToString("N2", trCulture) ₺</td>
+                                            <td class="text-end @(oc.CreditCardCountedAmount > 0 ? "text-danger" : "text-theme-muted")">
+                                                @(oc.CreditCardCountedAmount > 0 ? $"-{oc.CreditCardCountedAmount.ToString("N2", trCulture)} ₺" : "0,00 ₺")
+                                            </td>
+                                            <td class="text-end fw-bold @(oc.RemainingEstimate > 0 ? "text-info" : "text-success")">
+                                                @oc.RemainingEstimate.ToString("N2", trCulture) ₺
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colspan="4" class="text-end">DİĞER GİDERLER KALAN TAHMİN TOPLAMI (@Model.ReferenceActiveMonthsCount aktif ay bazlı):</td>
+                                        <td class="text-end text-info">@Model.TotalOtherEstimatedAmount.ToString("N2", trCulture) ₺</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="text-center py-3 text-theme-muted small border border-theme rounded" style="background: rgba(13, 202, 240, 0.05);">
+                        <i class="bi bi-info-circle me-1 text-info"></i>
+                        Bu bölüm şu an kapalı. İsterseniz yukarıdaki anahtarı açarak veya filtreleyip <strong>Hesapla</strong> butonuna basarak aylık kategori ortalamalarını tahmine dahil edebilirsiniz.
+                    </div>
+                }
+            </div>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        function selectMonth(monthNum) {
+            if (monthNum < 1 || monthNum > 12) return;
+            document.getElementById('monthInput').value = monthNum;
+            document.getElementById('estimateForm').submit();
+        }
+    </script>
+}

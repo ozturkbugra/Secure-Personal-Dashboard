@@ -724,17 +724,17 @@ table.dataTable, .table {
 /* Pembe */
 
 
-.list-group-item.active-menu {
-    background-color: #ffc107 !important; /* Warning Sarısı */
-    color: #000 !important; /* Siyah Yazı */
-    border-left: 5px solid #fff !important; /* Soluna beyaz çizgi */
-    font-weight: bold;
+#sidebar-wrapper .list-group-item.active-menu {
+    background: linear-gradient(90deg, rgba(102, 126, 234, 0.35) 0%, rgba(118, 75, 162, 0.18) 100%) !important;
+    color: #ffffff !important;
+    border-left: 4px solid #7c93ff !important;
+    font-weight: 600;
     opacity: 1 !important;
 }
 
 /* Aktif olan Accordion Başlığı */
-.dropdown-toggle.active-parent {
-    color: #ffc107 !important; /* Sarı yazı */
+#sidebar-wrapper .dropdown-toggle.active-parent {
+    color: #a3bffa !important;
 }
 
 /* Sidebar Scrollbar Özelleştirme */
