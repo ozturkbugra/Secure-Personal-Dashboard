@@ -183,14 +183,14 @@
                         <i class="bi bi-moon-stars-fill" id="theme-icon"></i>
                     </button>
 
-                    <div class="dropdown">
-                        <button class="btn btn-light rounded-circle border-0 shadow-sm position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="width: 40px; height: 40px;">
+                    <div class="dropdown" id="fav-dropdown">
+                        <button class="btn btn-light rounded-circle border-0 shadow-sm position-relative" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="width: 40px; height: 40px;">
                             <i class="bi bi-star-fill text-warning"></i>
                             <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" id="fav-count" style="font-size: 0.6rem; display:none;">
                                 0
                             </span>
                         </button>
-                        <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="width: 300px; max-height: 400px; overflow-y: auto;">
+                        <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="width: 340px; max-height: 440px; overflow-y: auto;">
                             <li>
                                 <h6 class="dropdown-header fw-bold text-uppercase small">Hızlı Erişim</h6>
                             </li>
@@ -199,6 +199,16 @@
                                 <button class="btn btn-sm btn-outline-warning w-100 fw-bold" id="btn-toggle-fav">
                                     <i class="bi bi-star me-1"></i> Bu Sayfayı Ekle
                                 </button>
+                            </li>
+
+                            <li class="px-3 mb-2" id="fav-search-wrapper" style="display:none;">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-transparent"><i class="bi bi-search"></i></span>
+                                    <input type="text" class="form-control" id="fav-search-input" placeholder="Favorilerde ara..." autocomplete="off">
+                                    <button type="button" class="btn btn-outline-secondary d-none" id="fav-search-clear" title="Temizle">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                </div>
                             </li>
 
                             <li><hr class="dropdown-divider"></li>

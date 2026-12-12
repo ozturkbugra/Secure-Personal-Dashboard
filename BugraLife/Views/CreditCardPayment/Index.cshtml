@@ -1,11 +1,70 @@
-﻿@{
+﻿@using System.Globalization
+@{
     ViewData["Title"] = "Kredi Kartı Ödeme";
     Layout = "~/Views/Shared/_Layout.cshtml";
+    var trCulture = new CultureInfo("tr-TR");
+    var balances = ViewBag.Balances as Dictionary<int, decimal> ?? new Dictionary<int, decimal>();
+    var totalBalances = ViewBag.TotalBalances as Dictionary<int, decimal> ?? new Dictionary<int, decimal>();
+    var creditCards = ViewBag.CreditCards as List<PaymentType> ?? new List<PaymentType>();
+
+    decimal allCardsAsOfDebt = 0m;
+    decimal allCardsTotalDebt = 0m;
+    foreach (var cc in creditCards)
+    {
+        decimal b = balances.TryGetValue(cc.paymenttype_id, out var v1) ? v1 : 0m;
+        decimal tb = totalBalances.TryGetValue(cc.paymenttype_id, out var v2) ? v2 : 0m;
+        if (b < 0) allCardsAsOfDebt += Math.Abs(b);
+        if (tb < 0) allCardsTotalDebt += Math.Abs(tb);
+    }
 }
 
 <div class="container mt-4">
     <div class="row justify-content-center">
-        <div class="col-md-8 col-lg-6">
+        <div class="col-md-9 col-lg-7">
+
+            <!-- TÜM KREDİ KARTLARI BORÇ ÖZETİ (O TARİHE KADARKİ & TOTAL BORÇ) -->
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6">
+                    <div class="card status-card h-100 shadow-sm border-start border-4 border-danger">
+                        <div class="card-body py-3 d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="text-secondary small text-uppercase fw-bold" style="font-size: 0.72rem;">
+                                    O Tarihe Kadarki Kart Borcu
+                                </div>
+                                <h4 class="fw-bold mb-0 text-danger" id="summaryAllAsOfDebt">
+                                    @allCardsAsOfDebt.ToString("N2", trCulture) ₺
+                                </h4>
+                                <small class="text-secondary" style="font-size: 0.72rem;">
+                                    <span id="summaryAsOfDateLbl">@DateTime.Today.ToString("dd.MM.yyyy")</span> itibarıyla güncel
+                                </small>
+                            </div>
+                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-danger bg-opacity-10 text-danger" style="width: 44px; height: 44px;">
+                                <i class="bi bi-calendar-check fs-5"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="card status-card h-100 shadow-sm border-start border-4 border-warning">
+                        <div class="card-body py-3 d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="text-secondary small text-uppercase fw-bold" style="font-size: 0.72rem;">
+                                    Total Kredi Kartı Borcu
+                                </div>
+                                <h4 class="fw-bold mb-0 text-warning" id="summaryAllTotalDebt">
+                                    @allCardsTotalDebt.ToString("N2", trCulture) ₺
+                                </h4>
+                                <small class="text-secondary" style="font-size: 0.72rem;">
+                                    Gelecek taksitler dahil tüm borç
+                                </small>
+                            </div>
+                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-warning bg-opacity-10 text-warning" style="width: 44px; height: 44px;">
+                                <i class="bi bi-credit-card-2-back fs-5"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             <div class="card shadow-lg border-0 rounded-4">
                 <div class="card-header bg-primary text-white py-3 rounded-top-4">
@@ -16,57 +75,117 @@
                 </div>
 
                 <div class="card-body p-4">
-                    <form id="paymentForm">
+                    <form id="paymentForm" novalidate>
                         @Html.AntiForgeryToken()
 
-                        <div class="mb-4">
-                            <label class="form-label fw-bold text-secondary">Ödenecek Kart</label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-secondary bg-opacity-10 border-end-0 text-primary">
-                                    <i class="bi bi-credit-card"></i>
-                                </span>
-                                <select name="targetCardId" class="form-select border-start-0 ps-0" required>
-                                    <option value="">Seçiniz...</option>
-                                    @foreach (var item in ViewBag.CreditCards)
+                        <div class="mb-3">
+                            <label class="form-label fw-bold text-secondary">
+                                <i class="bi bi-credit-card text-primary me-1"></i>Ödenecek Kart
+                            </label>
+                            <select name="targetCardId" id="targetCardId" class="aga-select" required>
+                                <option value="">Seçiniz...</option>
+                                @foreach (PaymentType item in creditCards)
+                                {
+                                    decimal bal = balances.TryGetValue(item.paymenttype_id, out var b) ? b : 0m;
+                                    decimal debt = bal < 0 ? Math.Abs(bal) : 0m;
+
+                                    decimal totBal = totalBalances.TryGetValue(item.paymenttype_id, out var tb) ? tb : 0m;
+                                    decimal totDebt = totBal < 0 ? Math.Abs(totBal) : 0m;
+
+                                    string statusLbl;
+                                    if (bal < 0 || totBal < 0)
                                     {
-                                        <option value="@item.paymenttype_id">
-                                            @item.paymenttype_name (Bakiye: @item.paymenttype_balance.ToString("N2") ₺)
-                                        </option>
+                                        statusLbl = $"O Tarihe Kadar: {debt.ToString("N2", trCulture)} ₺ | Total: {totDebt.ToString("N2", trCulture)} ₺";
                                     }
-                                </select>
+                                    else if (bal > 0)
+                                    {
+                                        statusLbl = $"Artı Bakiye: {bal.ToString("N2", trCulture)} ₺";
+                                    }
+                                    else
+                                    {
+                                        statusLbl = "Borç Yok: 0,00 ₺";
+                                    }
+
+                                    <option value="@item.paymenttype_id"
+                                            data-name="@item.paymenttype_name"
+                                            data-balance="@bal.ToString(CultureInfo.InvariantCulture)"
+                                            data-debt="@debt.ToString(CultureInfo.InvariantCulture)"
+                                            data-debt-fmt="@debt.ToString("N2", trCulture)"
+                                            data-total-balance="@totBal.ToString(CultureInfo.InvariantCulture)"
+                                            data-total-debt="@totDebt.ToString(CultureInfo.InvariantCulture)"
+                                            data-total-debt-fmt="@totDebt.ToString("N2", trCulture)">
+                                        @item.paymenttype_name (@statusLbl)
+                                    </option>
+                                }
+                            </select>
+
+                            <!-- SEÇİLİ KARTIN O TARİHE KADARKİ & TOTAL BORÇ DETAY KUTUSU -->
+                            <div id="selectedCardDebtBox" class="mt-1 p-2 px-3 rounded-3 border" style="display: none; border-color: var(--border-color) !important; background: rgba(128, 128, 128, 0.05);">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                                    <div>
+                                        <span class="text-secondary"><i class="bi bi-calendar-event me-1 text-danger"></i>O Tarihe Kadarki Borç:</span>
+                                        <strong class="text-danger ms-1" id="boxCardAsOfDebt">0,00 ₺</strong>
+                                    </div>
+                                    <div>
+                                        <span class="text-secondary"><i class="bi bi-layers me-1 text-warning"></i>Total Borç (Taksitler Dahil):</span>
+                                        <strong class="text-warning ms-1" id="boxCardTotalDebt">0,00 ₺</strong>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="mb-4">
-                            <label class="form-label fw-bold text-secondary">Ödemenin Yapılacağı Hesap</label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-secondary bg-opacity-10 border-end-0 text-success">
-                                    <i class="bi bi-wallet2"></i>
-                                </span>
-                                <select name="sourceAccountId" class="form-select border-start-0 ps-0" required>
-                                    <option value="">Seçiniz...</option>
-                                    @foreach (var item in ViewBag.SourceAccounts)
-                                    {
-                                        <option value="@item.paymenttype_id">
-                                            @item.paymenttype_name (Mevcut: @item.paymenttype_balance.ToString("N2") ₺)
-                                        </option>
-                                    }
-                                </select>
-                            </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold text-secondary">
+                                <i class="bi bi-wallet2 text-success me-1"></i>Ödemenin Yapılacağı Hesap
+                            </label>
+                            <select name="sourceAccountId" id="sourceAccountId" class="aga-select" required>
+                                <option value="">Seçiniz...</option>
+                                @foreach (PaymentType item in ViewBag.SourceAccounts)
+                                {
+                                    decimal bal = balances.TryGetValue(item.paymenttype_id, out var b) ? b : 0m;
+                                    decimal avail = bal > 0 ? bal : 0m;
+
+                                    <option value="@item.paymenttype_id"
+                                            data-name="@item.paymenttype_name"
+                                            data-balance="@bal.ToString(CultureInfo.InvariantCulture)"
+                                            data-avail="@avail.ToString(CultureInfo.InvariantCulture)"
+                                            data-avail-fmt="@avail.ToString("N2", trCulture)">
+                                        @item.paymenttype_name (Mevcut: @bal.ToString("N2", trCulture) ₺)
+                                    </option>
+                                }
+                            </select>
                         </div>
 
                         <div class="row">
-                            <div class="col-md-6 mb-3">
+                            <div class="col-md-6 mb-2">
                                 <label class="form-label fw-bold text-secondary">Ödenecek Tutar</label>
                                 <div class="input-group">
-                                    <input type="text" id="amountInput" name="amount" class="form-control" placeholder="0,00" required autocomplete="off">
+                                    <input type="text" id="amountInput" name="amount" class="form-control fw-bold" placeholder="0,00" required autocomplete="off">
                                     <span class="input-group-text bg-secondary bg-opacity-10 text-secondary">₺</span>
                                 </div>
                             </div>
 
-                            <div class="col-md-6 mb-3">
+                            <div class="col-md-6 mb-2">
                                 <label class="form-label fw-bold text-secondary">İşlem Tarihi</label>
-                                <input type="datetime-local" name="date" class="form-control" value="@DateTime.Now.ToString("yyyy-MM-ddTHH:mm")" required>
+                                <input type="datetime-local" id="paymentDateInput" name="date" class="form-control" value="@DateTime.Now.ToString("yyyy-MM-ddTHH:mm")" required>
+                            </div>
+                        </div>
+
+                        <!-- HIZLI TUTAR DOLDURMA BUTONLARI -->
+                        <div class="mb-4 mt-1">
+                            <small class="text-secondary d-block mb-1" style="font-size: 0.75rem;">
+                                <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Hızlı Tutar Seçimi (<span id="lblAsOfDate">@DateTime.Today.ToString("dd.MM.yyyy")</span> itibarıyla):
+                            </small>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 py-1" id="btnFillCardDebt" title="Seçili tarihe kadarki kart borcunu doldur">
+                                    <i class="bi bi-calendar-check me-1"></i>O Tarihe Kadar Borç: <strong id="lblQuickCardDebt">Kart Seçiniz</strong>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 py-1" id="btnFillCardTotalDebt" title="Gelecek taksitler dahil tüm kart borcunu doldur">
+                                    <i class="bi bi-credit-card-2-back me-1"></i>Total Kart Borcu: <strong id="lblQuickCardTotalDebt">Kart Seçiniz</strong>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 py-1" id="btnFillSourceBalance" title="Ödeme yapılacak hesabın tüm bakiyesini doldur">
+                                    <i class="bi bi-wallet2 me-1"></i>Hesabın Tüm Bakiyesi: <strong id="lblQuickSourceBal">Hesap Seçiniz</strong>
+                                </button>
                             </div>
                         </div>
 
@@ -91,6 +210,141 @@
     <script>
         $(document).ready(function() {
 
+            function getSwalColors() {
+                var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                return {
+                    bg: isDark ? '#252b36' : '#fff',
+                    color: isDark ? '#fff' : '#333'
+                };
+            }
+
+            // Seçili kart ve hesaba göre hızlı seçim butonlarını ve kart özet kutusunu güncelle
+            function refreshQuickButtons() {
+                var cardOpt = $('#targetCardId option:selected');
+                if (cardOpt.val()) {
+                    var debtFmt = cardOpt.attr('data-debt-fmt') || '0,00';
+                    var totDebtFmt = cardOpt.attr('data-total-debt-fmt') || '0,00';
+                    $('#lblQuickCardDebt').text(debtFmt + ' ₺');
+                    $('#lblQuickCardTotalDebt').text(totDebtFmt + ' ₺');
+                    $('#boxCardAsOfDebt').text(debtFmt + ' ₺');
+                    $('#boxCardTotalDebt').text(totDebtFmt + ' ₺');
+                    $('#selectedCardDebtBox').slideDown(150);
+                } else {
+                    $('#lblQuickCardDebt').text('Kart Seçiniz');
+                    $('#lblQuickCardTotalDebt').text('Kart Seçiniz');
+                    $('#selectedCardDebtBox').slideUp(150);
+                }
+
+                var accOpt = $('#sourceAccountId option:selected');
+                if (accOpt.val()) {
+                    var availFmt = accOpt.attr('data-avail-fmt') || '0,00';
+                    $('#lblQuickSourceBal').text(availFmt + ' ₺');
+                } else {
+                    $('#lblQuickSourceBal').text('Hesap Seçiniz');
+                }
+            }
+
+            $('#targetCardId, #sourceAccountId').on('change', refreshQuickButtons);
+
+            // İşlem tarihi değiştiğinde o tarihe kadarki ve total kart borcu ile hesap bakiyelerini çek
+            var lastFetchedDateOnly = '@DateTime.Today.ToString("yyyy-MM-dd")';
+            $('#paymentDateInput').on('change', function() {
+                var rawDate = $(this).val() || '';
+                var dateOnly = rawDate.split('T')[0];
+                if (!dateOnly || dateOnly === lastFetchedDateOnly) return;
+                lastFetchedDateOnly = dateOnly;
+
+                $.get('/CreditCardPayment/GetBalancesAsOf', { date: dateOnly }, function(res) {
+                    if (!res || !res.success || !res.accounts) return;
+                    $('#lblAsOfDate, #summaryAsOfDateLbl').text(res.dateStr);
+                    if (res.allCardsAsOfDebtFormatted) $('#summaryAllAsOfDebt').text(res.allCardsAsOfDebtFormatted + ' ₺');
+                    if (res.allCardsTotalDebtFormatted) $('#summaryAllTotalDebt').text(res.allCardsTotalDebtFormatted + ' ₺');
+
+                    res.accounts.forEach(function(acc) {
+                        if (acc.isCreditCard) {
+                            var opt = $('#targetCardId option[value="' + acc.id + '"]');
+                            if (opt.length) {
+                                var statusLbl;
+                                if (acc.balance < 0 || acc.totalBalance < 0) {
+                                    statusLbl = 'O Tarihe Kadar: ' + acc.debtFormatted + ' ₺ | Total: ' + acc.totalDebtFormatted + ' ₺';
+                                } else if (acc.balance > 0) {
+                                    statusLbl = 'Artı Bakiye: ' + acc.balanceFormatted + ' ₺';
+                                } else {
+                                    statusLbl = 'Borç Yok: 0,00 ₺';
+                                }
+
+                                opt.attr('data-balance', acc.balance)
+                                   .attr('data-debt', acc.debt)
+                                   .attr('data-debt-fmt', acc.debtFormatted)
+                                   .attr('data-total-balance', acc.totalBalance)
+                                   .attr('data-total-debt', acc.totalDebt)
+                                   .attr('data-total-debt-fmt', acc.totalDebtFormatted)
+                                   .text(acc.name + ' (' + statusLbl + ')');
+                            }
+                        } else {
+                            var optAcc = $('#sourceAccountId option[value="' + acc.id + '"]');
+                            if (optAcc.length) {
+                                optAcc.attr('data-balance', acc.balance)
+                                      .attr('data-avail', acc.available)
+                                      .attr('data-avail-fmt', acc.availableFormatted)
+                                      .text(acc.name + ' (Mevcut: ' + acc.balanceFormatted + ' ₺)');
+                            }
+                        }
+                    });
+
+                    $('#targetCardId, #sourceAccountId').trigger('aga:refresh');
+                    refreshQuickButtons();
+                });
+            });
+
+            // Hızlı buton: Kartın o tarihe kadarki borcu
+            $('#btnFillCardDebt').on('click', function() {
+                var cardOpt = $('#targetCardId option:selected');
+                if (!cardOpt.val()) {
+                    showToast('warning', 'Lütfen önce ödenecek kredi kartını seçin.');
+                    $('#targetCardId').focus();
+                    return;
+                }
+                var debt = parseFloat(cardOpt.attr('data-debt')) || 0;
+                if (debt <= 0) {
+                    showToast('info', 'Seçili kartın belirtilen tarihe kadar borcu bulunmuyor.');
+                    return;
+                }
+                $('#amountInput').val(cardOpt.attr('data-debt-fmt')).focus();
+            });
+
+            // Hızlı buton: Kartın total borcu (gelecek taksitler dahil)
+            $('#btnFillCardTotalDebt').on('click', function() {
+                var cardOpt = $('#targetCardId option:selected');
+                if (!cardOpt.val()) {
+                    showToast('warning', 'Lütfen önce ödenecek kredi kartını seçin.');
+                    $('#targetCardId').focus();
+                    return;
+                }
+                var totDebt = parseFloat(cardOpt.attr('data-total-debt')) || 0;
+                if (totDebt <= 0) {
+                    showToast('info', 'Seçili kartın herhangi bir borcu bulunmuyor.');
+                    return;
+                }
+                $('#amountInput').val(cardOpt.attr('data-total-debt-fmt')).focus();
+            });
+
+            // Hızlı buton: Ödeme yapılacak hesabın tüm bakiyesi
+            $('#btnFillSourceBalance').on('click', function() {
+                var accOpt = $('#sourceAccountId option:selected');
+                if (!accOpt.val()) {
+                    showToast('warning', 'Lütfen önce ödemenin yapılacağı hesabı seçin.');
+                    $('#sourceAccountId').focus();
+                    return;
+                }
+                var avail = parseFloat(accOpt.attr('data-avail')) || 0;
+                if (avail <= 0) {
+                    showToast('info', 'Seçili hesapta kullanılabilir pozitif bakiye bulunmuyor.');
+                    return;
+                }
+                $('#amountInput').val(accOpt.attr('data-avail-fmt')).focus();
+            });
+
             // --- BİNLİK AYRAÇ FORMATLAMA SCRİPTİ ---
             $('#amountInput').on('keyup', function() {
                 var val = $(this).val();
@@ -101,36 +355,44 @@
                 // Virgül kontrolü
                 if (val.indexOf(',') > -1) {
                     var parts = val.split(',');
-                    // Tam kısım: Binlik nokta koy
                     parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
-                    // Kuruş kısmı: Sadece 2 basamağa izin ver
                     if (parts.length > 1 && parts[1].length > 2) {
                         parts[1] = parts[1].substring(0, 2);
                     }
 
-                    // Tekrar birleştir (Eğer birden fazla virgül koymaya çalışırsa engeller)
                     if(parts.length > 2){
                          $(this).val(parts[0] + ',' + parts[1]);
                     } else {
                          $(this).val(parts.join(','));
                     }
                 } else {
-                    // Sadece tam sayı ise binlik nokta koy
                     val = val.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
                     $(this).val(val);
                 }
             });
 
             // --- FORM GÖNDERME ---
-            const isDarkMode = document.documentElement.getAttribute('data-theme') === 'dark';
-            const swalBackground = isDarkMode ? '#252b36' : '#fff';
-            const swalColor = isDarkMode ? '#fff' : '#333';
-
             $('#paymentForm').submit(function(e) {
                 e.preventDefault();
 
-                var formData = $(this).serialize(); // Veriyi al (amount string olarak gidecek: "20.134,06")
+                if (!$('#targetCardId').val()) {
+                    showToast('warning', 'Lütfen ödenecek kredi kartını seçin.');
+                    return;
+                }
+                if (!$('#sourceAccountId').val()) {
+                    showToast('warning', 'Lütfen ödemenin yapılacağı hesabı seçin.');
+                    return;
+                }
+                var amtVal = ($('#amountInput').val() || '').trim();
+                if (!amtVal || amtVal === '0' || amtVal === '0,00') {
+                    showToast('warning', 'Lütfen geçerli bir ödenecek tutar girin.');
+                    $('#amountInput').focus();
+                    return;
+                }
+
+                var formData = $(this).serialize();
+                var sw = getSwalColors();
 
                 Swal.fire({
                     title: 'Ödeme Yapılsın mı?',
@@ -141,8 +403,8 @@
                     cancelButtonText: 'Vazgeç',
                     confirmButtonColor: '#0d6efd',
                     cancelButtonColor: '#6c757d',
-                    background: swalBackground,
-                    color: swalColor
+                    background: sw.bg,
+                    color: sw.color
                 }).then((result) => {
                     if (result.isConfirmed) {
                         $.ajax({
@@ -150,13 +412,14 @@
                             type: 'POST',
                             data: formData,
                             success: function(res) {
+                                var sw2 = getSwalColors();
                                 if (res.success) {
                                     Swal.fire({
                                         title: 'Başarılı!',
                                         text: res.message,
                                         icon: 'success',
-                                        background: swalBackground,
-                                        color: swalColor
+                                        background: sw2.bg,
+                                        color: sw2.color
                                     }).then(() => {
                                         location.reload();
                                     });
@@ -165,18 +428,19 @@
                                         title: 'Hata!',
                                         text: res.message,
                                         icon: 'error',
-                                        background: swalBackground,
-                                        color: swalColor
+                                        background: sw2.bg,
+                                        color: sw2.color
                                     });
                                 }
                             },
                             error: function() {
+                                var sw2 = getSwalColors();
                                 Swal.fire({
                                     title: 'Hata!',
                                     text: 'Sunucu hatası oluştu.',
                                     icon: 'error',
-                                    background: swalBackground,
-                                    color: swalColor
+                                    background: sw2.bg,
+                                    color: sw2.color
                                 });
                             }
                         });

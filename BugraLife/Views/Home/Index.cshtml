@@ -205,7 +205,11 @@ else
             string amountColor = acc.Balance >= 0 ? "text-success" : "text-danger";
 
             <div class="col-md-6 col-lg-3">
-                <div class="card status-card h-100 shadow-lg @borderClass">
+                <div class="card status-card h-100 shadow-lg @borderClass @(acc.IsCreditCard ? "credit-card-clickable" : "")"
+                     @if (acc.IsCreditCard)
+                     {
+                         <text>style="cursor: pointer;" title="Hesap kesim tarihi veya borç ödeme işlemleri için tıklayın" data-paymenttypeid="@acc.PaymentTypeId" data-accountname="@acc.AccountName" data-statementday="@(acc.StatementDay?.ToString() ?? "")"</text>
+                     }>
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start mb-2">
                             <div>
@@ -226,14 +230,19 @@ else
                                 <small class="text-secondary" style="font-size: 0.75rem;">
                                     @(acc.Balance < 0 ? "Güncel Borç" : (acc.Balance > 0 ? "Artı Bakiye" : "Borç Yok"))
                                 </small>
-                                @if (acc.StatementDay != null)
-                                {
-                                    <div class="mt-2">
-                                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger">
-                                            <i class="bi bi-calendar-event me-1"></i>Kesim: Her ayın @acc.StatementDay'i
-                                        </span>
-                                    </div>
-                                }
+                                <div class="mt-2 d-flex flex-wrap align-items-center gap-1">
+                                    <span class="cc-statement-wrapper">
+                                        @if (acc.StatementDay != null)
+                                        {
+                                            <span class="badge bg-danger bg-opacity-10 text-danger border border-danger">
+                                                <i class="bi bi-calendar-event me-1"></i>Kesim: Her ayın @acc.StatementDay'i
+                                            </span>
+                                        }
+                                    </span>
+                                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2 cc-open-payment-btn" style="font-size: 0.72rem;" title="Bu kart için borç ödeme sekmesini aç">
+                                        <i class="bi bi-credit-card-2-front me-1"></i>Borç Öde
+                                    </button>
+                                </div>
                             }
                             else
                             {
@@ -313,6 +322,7 @@ else
                         <div class="card status-card h-100 border-paid shadow-lg fixed-expense-card"
                              role="button"
                              data-fixedid="@item.FixedExpenseId"
+                             data-paymentday="@item.PaymentDay"
                              data-expensetypeid="@item.ExpenseTypeId"
                              data-expensename="@item.ExpenseName"
                              data-paymenttypeid="@(item.PaymentTypeId ?? 0)"
@@ -354,6 +364,7 @@ else
                             <div class="card status-card h-100 border-late shadow-lg fixed-expense-card"
                                  role="button"
                                  data-fixedid="@item.FixedExpenseId"
+                                 data-paymentday="@item.PaymentDay"
                                  data-expensetypeid="@item.ExpenseTypeId"
                                  data-expensename="@item.ExpenseName"
                                  data-paymenttypeid="@(item.PaymentTypeId ?? 0)"
@@ -397,6 +408,7 @@ else
                             <div class="card status-card h-100 border-wait shadow-lg fixed-expense-card"
                                  role="button"
                                  data-fixedid="@item.FixedExpenseId"
+                                 data-paymentday="@item.PaymentDay"
                                  data-expensetypeid="@item.ExpenseTypeId"
                                  data-expensename="@item.ExpenseName"
                                  data-paymenttypeid="@(item.PaymentTypeId ?? 0)"
@@ -439,6 +451,7 @@ else
                             <div class="card status-card h-100 border-wait shadow-lg fixed-expense-card"
                                  role="button"
                                  data-fixedid="@item.FixedExpenseId"
+                                 data-paymentday="@item.PaymentDay"
                                  data-expensetypeid="@item.ExpenseTypeId"
                                  data-expensename="@item.ExpenseName"
                                  data-paymenttypeid="@(item.PaymentTypeId ?? 0)"
@@ -613,6 +626,7 @@ else
             <form id="quickExpenseForm" method="post" novalidate>
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="expensetype_id" id="quick_expensetype_id" />
+                <input type="hidden" name="fixedexpense_id" id="quick_fixedexpense_id" />
 
                 <div class="modal-body py-3">
                     <div id="quick_already_paid_warning" class="alert alert-success bg-opacity-10 border border-success py-2 small mb-3" style="display: none;">
@@ -656,6 +670,22 @@ else
                             <i class="bi bi-calendar-event me-1 text-primary"></i>Ödeme Tarihi
                         </label>
                         <input type="date" name="expense_date" id="quick_date" class="form-control" required value="@DateTime.Today.ToString("yyyy-MM-dd")">
+
+                        <!-- İsteğe Bağlı: Sabit Gider Son Ödeme Gününü Güncelle -->
+                        <div class="mt-2 p-2 rounded border" style="background: rgba(255, 193, 7, 0.08); border-color: rgba(255, 193, 7, 0.35) !important;">
+                            <div class="d-flex align-items-start gap-2">
+                                <input class="form-check-input mt-1 flex-shrink-0" type="checkbox" id="quick_update_due_day" name="update_fixed_due_day" value="true">
+                                <label class="form-check-label small text-theme flex-grow-1" for="quick_update_due_day" style="cursor: pointer; user-select: none;">
+                                    <span class="fw-bold"><i class="bi bi-calendar-check text-warning me-1"></i>Son ödeme tarihini de değiştir</span>
+                                    <span class="text-secondary d-block" id="quick_due_day_hint">Sabit giderin son ödeme günü seçilen tarihin günü olarak güncellenir.</span>
+                                </label>
+                            </div>
+                            <div id="quick_only_due_day_wrap" class="mt-2 pt-2 border-top text-end" style="display: none; border-color: rgba(255, 193, 7, 0.25) !important;">
+                                <button type="button" class="btn btn-outline-warning btn-sm py-1 px-2" id="btnQuickOnlyDueDay" style="font-size: 0.78rem;">
+                                    <i class="bi bi-calendar2-check me-1"></i>Gider girmeden sadece son ödeme gününü güncelle
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Açıklama -->
@@ -860,6 +890,163 @@ else
     </div>
 </div>
 
+<!-- KREDİ KARTI İŞLEMLERİ MODALI (SEKMELİ: HESAP KESİM TARİHİ & KREDİ KARTI ÖDEME) -->
+<div class="modal fade" id="creditCardStatementModal" tabindex="-1" aria-labelledby="creditCardStatementModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0" style="background-color: var(--card-bg); color: var(--text-color); border: 1px solid var(--border-color) !important;">
+            <div class="modal-header border-bottom py-3" style="border-color: var(--border-color) !important;">
+                <h5 class="modal-title fw-bold d-flex align-items-center mb-0" id="creditCardStatementModalLabel">
+                    <i class="bi bi-credit-card-2-front me-2 text-danger"></i>Kredi Kartı İşlemleri
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+
+            <!-- SEKMELER (TAB-PAGE) -->
+            <div class="px-3 pt-2 border-bottom" style="border-color: var(--border-color) !important;">
+                <ul class="nav nav-tabs border-0 gap-1" id="ccModalTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold small cc-modal-tab-btn" id="tab-cc-statement-btn" data-bs-toggle="tab" data-bs-target="#pane-cc-statement" type="button" role="tab" aria-controls="pane-cc-statement" aria-selected="true">
+                            <i class="bi bi-calendar-event me-1 text-danger"></i>Hesap Kesim Tarihi
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold small cc-modal-tab-btn" id="tab-cc-payment-btn" data-bs-toggle="tab" data-bs-target="#pane-cc-payment" type="button" role="tab" aria-controls="pane-cc-payment" aria-selected="false">
+                            <i class="bi bi-cash-coin me-1 text-primary"></i>Kredi Kartı Ödeme
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="tab-content">
+                <!-- SEKME 1: HESAP KESİM TARİHİ -->
+                <div class="tab-pane fade show active" id="pane-cc-statement" role="tabpanel" aria-labelledby="tab-cc-statement-btn">
+                    <form id="creditCardStatementForm" method="post" novalidate>
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="paymenttype_id" id="cc_paymenttype_id" />
+
+                        <div class="modal-body py-3">
+                            <div class="mb-3">
+                                <span class="text-secondary small d-block">Seçili Kredi Kartı:</span>
+                                <span class="fw-bold fs-6 text-theme" id="cc_account_name">-</span>
+                            </div>
+
+                            <div class="mb-2">
+                                <label for="cc_statement_day" class="form-label fw-bold small text-secondary mb-1">
+                                    <i class="bi bi-calendar-event me-1 text-danger"></i>Hesap Kesim Günü (1 - 31)
+                                </label>
+                                <input type="number" name="statement_day" id="cc_statement_day" class="form-control form-control-lg fw-bold text-center" min="1" max="31" placeholder="Örn: 15" autocomplete="off" />
+                                <small class="text-secondary d-block mt-1">Boş bırakıp kaydederseniz kesim tarihi kaldırılır.</small>
+                            </div>
+                        </div>
+
+                        <div class="modal-footer border-top py-2" style="border-color: var(--border-color) !important;">
+                            <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">İptal</button>
+                            <button type="submit" class="btn btn-danger btn-sm px-4 fw-bold" id="btnCcStatementSubmit">
+                                <i class="bi bi-check-lg me-1"></i> Kaydet
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- SEKME 2: KREDİ KARTI BORÇ ÖDEME (/CreditCardPayment İLE AYNI YAPI) -->
+                <div class="tab-pane fade" id="pane-cc-payment" role="tabpanel" aria-labelledby="tab-cc-payment-btn">
+                    <form id="homeCreditCardPaymentForm" novalidate>
+                        @Html.AntiForgeryToken()
+
+                        <div class="modal-body py-3">
+                            <div class="mb-2">
+                                <label class="form-label fw-bold small text-secondary mb-1">
+                                    <i class="bi bi-credit-card text-primary me-1"></i>Ödenecek Kart
+                                </label>
+                                <select name="targetCardId" id="home_cc_targetCardId" class="aga-select" required>
+                                    <option value="">Seçiniz...</option>
+                                    @foreach (var cc in Model.Accounts.Where(a => a.IsCreditCard))
+                                    {
+                                        decimal debt = cc.Balance < 0 ? Math.Abs(cc.Balance) : 0m;
+                                        string statusLbl = cc.Balance < 0
+                                            ? $"Güncel Borç: {debt.ToString("N2", trCulture)} ₺"
+                                            : (cc.Balance > 0 ? $"Artı Bakiye: {cc.Balance.ToString("N2", trCulture)} ₺" : "Borç Yok: 0,00 ₺");
+
+                                        <option value="@cc.PaymentTypeId"
+                                                data-name="@cc.AccountName"
+                                                data-balance="@cc.Balance.ToString(CultureInfo.InvariantCulture)"
+                                                data-debt="@debt.ToString(CultureInfo.InvariantCulture)"
+                                                data-debt-fmt="@debt.ToString("N2", trCulture)">
+                                            @cc.AccountName (@statusLbl)
+                                        </option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="mb-2">
+                                <label class="form-label fw-bold small text-secondary mb-1">
+                                    <i class="bi bi-wallet2 text-success me-1"></i>Ödemenin Yapılacağı Hesap
+                                </label>
+                                <select name="sourceAccountId" id="home_cc_sourceAccountId" class="aga-select" required>
+                                    <option value="">Seçiniz...</option>
+                                    @foreach (var sa in Model.Accounts.Where(a => !a.IsCreditCard))
+                                    {
+                                        decimal avail = sa.Balance > 0 ? sa.Balance : 0m;
+                                        <option value="@sa.PaymentTypeId"
+                                                data-name="@sa.AccountName"
+                                                data-balance="@sa.Balance.ToString(CultureInfo.InvariantCulture)"
+                                                data-avail="@avail.ToString(CultureInfo.InvariantCulture)"
+                                                data-avail-fmt="@avail.ToString("N2", trCulture)">
+                                            @sa.AccountName (Mevcut: @sa.Balance.ToString("N2", trCulture) ₺)
+                                        </option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="row g-2 mb-2">
+                                <div class="col-sm-6">
+                                    <label class="form-label fw-bold small text-secondary mb-1">Ödenecek Tutar</label>
+                                    <div class="input-group">
+                                        <input type="text" id="home_cc_amount" name="amount" class="form-control money-input fw-bold" placeholder="0,00" required autocomplete="off">
+                                        <span class="input-group-text bg-secondary bg-opacity-10 text-secondary">₺</span>
+                                    </div>
+                                </div>
+
+                                <div class="col-sm-6">
+                                    <label class="form-label fw-bold small text-secondary mb-1">İşlem Tarihi</label>
+                                    <input type="datetime-local" id="home_cc_date" name="date" class="form-control" value="@DateTime.Now.ToString("yyyy-MM-ddTHH:mm")" required>
+                                </div>
+                            </div>
+
+                            <!-- HIZLI TUTAR SEÇİMİ -->
+                            <div class="mb-3">
+                                <small class="text-secondary d-block mb-1" style="font-size: 0.74rem;">
+                                    <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Hızlı Tutar Seçimi (<span id="home_cc_asof">@DateTime.Today.ToString("dd.MM.yyyy")</span> tarihine kadar):
+                                </small>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1" id="btnHomeFillCardDebt" style="font-size: 0.78rem;">
+                                        <i class="bi bi-credit-card me-1"></i>Kartın Toplam Borcu: <strong id="lblHomeQuickCardDebt">Kart Seçiniz</strong>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-1" id="btnHomeFillSourceBal" style="font-size: 0.78rem;">
+                                        <i class="bi bi-wallet2 me-1"></i>Hesabın Tüm Bakiyesi: <strong id="lblHomeQuickSourceBal">Hesap Seçiniz</strong>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="mb-1">
+                                <label class="form-label fw-bold small text-secondary mb-1">Açıklama (Opsiyonel)</label>
+                                <textarea name="description" id="home_cc_desc" class="form-control" rows="2" placeholder="Örn: Asgari ödeme, Dönem borcu..."></textarea>
+                            </div>
+                        </div>
+
+                        <div class="modal-footer border-top py-2" style="border-color: var(--border-color) !important;">
+                            <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">İptal</button>
+                            <button type="submit" class="btn btn-primary btn-sm px-4 fw-bold" id="btnHomeCcPaymentSubmit">
+                                <i class="bi bi-check-circle-fill me-1"></i> Ödemeyi Tamamla
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <style>
     .dash-toggle { cursor: pointer; user-select: none; }
     .dash-toggle .dash-chevron { transition: transform 0.25s ease; }
@@ -868,7 +1055,7 @@ else
     .dash-body.collapsed { display: none; }
 
     /* Sabit Gider Kartı Tıklama ve Vurgu */
-    .fixed-expense-card {
+    .fixed-expense-card, .credit-card-clickable {
         cursor: pointer;
         transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     }
@@ -876,6 +1063,10 @@ else
         transform: translateY(-6px);
         box-shadow: 0 0.6rem 1.5rem rgba(0, 0, 0, 0.45) !important;
         border-color: rgba(255, 193, 7, 0.6) !important;
+    }
+    .credit-card-clickable:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 0.6rem 1.5rem rgba(220, 53, 69, 0.25) !important;
     }
 
     /* Borçlu / Alacaklı Satırı Tıklama ve Vurgu */
@@ -892,6 +1083,28 @@ else
     }
     .portfolio-row:hover {
         background-color: rgba(13, 202, 240, 0.15) !important;
+    }
+
+    /* Kredi Kartı Modal Sekmeleri (Tema Duyarlı) */
+    #ccModalTabs .cc-modal-tab-btn {
+        color: var(--text-muted);
+        background: transparent;
+        border: 1px solid transparent;
+        border-bottom: 2px solid transparent;
+        border-top-left-radius: 8px;
+        border-top-right-radius: 8px;
+        padding: 0.55rem 0.9rem;
+        transition: color 0.2s, background-color 0.2s, border-color 0.2s;
+    }
+    #ccModalTabs .cc-modal-tab-btn:hover {
+        color: var(--text-color);
+        background: rgba(128, 128, 128, 0.08);
+    }
+    #ccModalTabs .cc-modal-tab-btn.active {
+        color: var(--text-color);
+        background: rgba(var(--bs-primary-rgb, 13, 110, 253), 0.08);
+        border-color: var(--border-color) var(--border-color) transparent;
+        border-bottom: 2px solid #0d6efd;
     }
 </style>
 
@@ -952,11 +1165,78 @@ else
                 }
             });
 
+            function updateQuickDueDayHint() {
+                var curDay = $('#quick_update_due_day').data('currentday');
+                var dateVal = $('#quick_date').val();
+                var selectedDay = null;
+                if (dateVal && dateVal.indexOf('-') > -1) {
+                    var parts = dateVal.split('-');
+                    if (parts.length === 3) selectedDay = parseInt(parts[2], 10);
+                }
+                if (curDay && selectedDay) {
+                    $('#quick_due_day_hint').text('Mevcut: Her ayın ' + curDay + '\'i → Yeni: Her ayın ' + selectedDay + '\'i olarak güncellenir.');
+                } else if (selectedDay) {
+                    $('#quick_due_day_hint').text('Son ödeme günü her ayın ' + selectedDay + '\'i olarak güncellenir.');
+                } else {
+                    $('#quick_due_day_hint').text('Sabit giderin son ödeme günü seçilen tarihin günü olarak güncellenir.');
+                }
+            }
+
+            $('#quick_date').on('change input', function() {
+                updateQuickDueDayHint();
+            });
+
+            $('#quick_update_due_day').on('change', function() {
+                if ($(this).is(':checked')) {
+                    $('#quick_only_due_day_wrap').slideDown(150);
+                } else {
+                    $('#quick_only_due_day_wrap').slideUp(150);
+                }
+            });
+
+            $('#btnQuickOnlyDueDay').on('click', function() {
+                var fixedId = $('#quick_fixedexpense_id').val();
+                var dateVal = $('#quick_date').val();
+                if (!fixedId || !dateVal) {
+                    showToast('error', 'Lütfen geçerli bir tarih seçin.');
+                    return;
+                }
+                var btn = $(this);
+                var origHtml = btn.html();
+                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Güncelleniyor...');
+
+                $.ajax({
+                    url: '/Home/UpdateFixedExpenseDueDay',
+                    type: 'POST',
+                    data: {
+                        fixedexpense_id: fixedId,
+                        selected_date: dateVal,
+                        __RequestVerificationToken: $('#quickExpenseForm input[name="__RequestVerificationToken"]').val()
+                    },
+                    success: function(res) {
+                        if (res.success) {
+                            $('#quickExpenseModal').modal('hide');
+                            showToast('success', res.message || 'Son ödeme günü güncellendi.');
+                            setTimeout(function() { location.reload(); }, 700);
+                        } else {
+                            btn.prop('disabled', false).html(origHtml);
+                            showToast('error', res.message || 'Güncelleme başarısız.');
+                        }
+                    },
+                    error: function() {
+                        btn.prop('disabled', false).html(origHtml);
+                        showToast('error', 'İşlem sırasında bir hata oluştu.');
+                    }
+                });
+            });
+
             // Sabit gider kartına tıklandığında hızlı gider modalını aç
             $('.fixed-expense-card').on('click', function(e) {
                 if ($(e.target).closest('a, button, form, input').length) return;
 
                 var card = $(this);
+                var fixedId = card.data('fixedid');
+                var paymentDay = card.data('paymentday');
                 var expenseTypeId = card.data('expensetypeid');
                 var expenseName = card.data('expensename');
                 var paymentTypeId = card.data('paymenttypeid');
@@ -966,11 +1246,15 @@ else
                 var desc = card.data('desc');
                 var isPaid = card.data('ispaid') === true || card.data('ispaid') === 'true';
 
+                $('#quick_fixedexpense_id').val(fixedId || '');
                 $('#quick_expensetype_id').val(expenseTypeId);
                 $('#quick_expensename_badge').text(expenseName);
                 $('#quick_amount').val(amount || '');
                 $('#quick_desc').val(desc || '');
                 $('#quick_date').val(date || new Date().toISOString().split('T')[0]);
+                $('#quick_update_due_day').prop('checked', false).data('currentday', paymentDay || '');
+                $('#quick_only_due_day_wrap').hide();
+                updateQuickDueDayHint();
 
                 if (amount) {
                     $('#quick_last_amount_hint').text('(Önceki: ' + amount + ' ₺)');
@@ -1295,6 +1579,262 @@ else
                                 showToast('error', response.message || 'Kayıt başarısız.');
                             } else {
                                 alert(response.message || 'Kayıt başarısız.');
+                            }
+                        }
+                    },
+                    error: function(xhr) {
+                        btn.prop('disabled', false).html(origText);
+                        var msg = 'İşlem sırasında bir hata oluştu.';
+                        if (xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON.message;
+                        if (typeof showToast === 'function') {
+                            showToast('error', msg);
+                        } else {
+                            alert(msg);
+                        }
+                    }
+                });
+            });
+
+            // --- KREDİ KARTI KARTINA TIKLAYINCA HESAP KESİM TARİHİ & ÖDEME MODALI ---
+            var activeCcCard = null;
+
+            function refreshHomeCcQuickButtons() {
+                var cardOpt = $('#home_cc_targetCardId option:selected');
+                if (cardOpt.val()) {
+                    var debtFmt = cardOpt.attr('data-debt-fmt') || '0,00';
+                    $('#lblHomeQuickCardDebt').text(debtFmt + ' ₺');
+                } else {
+                    $('#lblHomeQuickCardDebt').text('Kart Seçiniz');
+                }
+
+                var accOpt = $('#home_cc_sourceAccountId option:selected');
+                if (accOpt.val()) {
+                    var availFmt = accOpt.attr('data-avail-fmt') || '0,00';
+                    $('#lblHomeQuickSourceBal').text(availFmt + ' ₺');
+                } else {
+                    $('#lblHomeQuickSourceBal').text('Hesap Seçiniz');
+                }
+            }
+
+            function openCreditCardModal(cardEl, openPaymentTab) {
+                activeCcCard = cardEl;
+                var paymentTypeId = activeCcCard.data('paymenttypeid');
+                var accountName = activeCcCard.data('accountname');
+                var statementDay = activeCcCard.attr('data-statementday') || '';
+
+                $('#cc_paymenttype_id').val(paymentTypeId);
+                $('#cc_account_name').text(accountName);
+                $('#cc_statement_day').val(statementDay);
+
+                // Ödeme sekmesinde de tıklanan kartı otomatik seç (aga-select senkronu için change tetikle)
+                $('#home_cc_targetCardId').val(paymentTypeId).trigger('change');
+                refreshHomeCcQuickButtons();
+
+                var targetTabBtnId = openPaymentTab ? 'tab-cc-payment-btn' : 'tab-cc-statement-btn';
+                var tabEl = document.getElementById(targetTabBtnId);
+                if (tabEl && window.bootstrap && bootstrap.Tab) {
+                    bootstrap.Tab.getOrCreateInstance(tabEl).show();
+                }
+
+                $('#creditCardStatementModal').modal('show');
+                setTimeout(function() {
+                    if (openPaymentTab) {
+                        $('#home_cc_amount').focus().select();
+                    } else {
+                        $('#cc_statement_day').focus().select();
+                    }
+                }, 400);
+            }
+
+            $('.credit-card-clickable').on('click', function(e) {
+                if ($(e.target).closest('.cc-open-payment-btn').length) return;
+                if ($(e.target).closest('a, button, form, input').length) return;
+                openCreditCardModal($(this), false);
+            });
+
+            $(document).on('click', '.cc-open-payment-btn', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var card = $(this).closest('.credit-card-clickable');
+                if (card.length) {
+                    openCreditCardModal(card, true);
+                }
+            });
+
+            $('#home_cc_targetCardId, #home_cc_sourceAccountId').on('change', refreshHomeCcQuickButtons);
+
+            var homeCcLastFetchedDate = '@DateTime.Today.ToString("yyyy-MM-dd")';
+            $('#home_cc_date').on('change', function() {
+                var rawDate = $(this).val() || '';
+                var dateOnly = rawDate.split('T')[0];
+                if (!dateOnly || dateOnly === homeCcLastFetchedDate) return;
+                homeCcLastFetchedDate = dateOnly;
+
+                $.get('/CreditCardPayment/GetBalancesAsOf', { date: dateOnly }, function(res) {
+                    if (!res || !res.success || !res.accounts) return;
+                    $('#home_cc_asof').text(res.dateStr);
+
+                    res.accounts.forEach(function(acc) {
+                        if (acc.isCreditCard) {
+                            var opt = $('#home_cc_targetCardId option[value="' + acc.id + '"]');
+                            if (opt.length) {
+                                var statusLbl = acc.balance < 0
+                                    ? ('Güncel Borç: ' + acc.debtFormatted + ' ₺')
+                                    : (acc.balance > 0 ? ('Artı Bakiye: ' + acc.balanceFormatted + ' ₺') : 'Borç Yok: 0,00 ₺');
+                                opt.attr('data-balance', acc.balance)
+                                   .attr('data-debt', acc.debt)
+                                   .attr('data-debt-fmt', acc.debtFormatted)
+                                   .text(acc.name + ' (' + statusLbl + ')');
+                            }
+                        } else {
+                            var optAcc = $('#home_cc_sourceAccountId option[value="' + acc.id + '"]');
+                            if (optAcc.length) {
+                                optAcc.attr('data-balance', acc.balance)
+                                      .attr('data-avail', acc.available)
+                                      .attr('data-avail-fmt', acc.availableFormatted)
+                                      .text(acc.name + ' (Mevcut: ' + acc.balanceFormatted + ' ₺)');
+                            }
+                        }
+                    });
+
+                    $('#home_cc_targetCardId, #home_cc_sourceAccountId').trigger('aga:refresh');
+                    refreshHomeCcQuickButtons();
+                });
+            });
+
+            $('#btnHomeFillCardDebt').on('click', function() {
+                var cardOpt = $('#home_cc_targetCardId option:selected');
+                if (!cardOpt.val()) {
+                    showToast('warning', 'Lütfen önce ödenecek kredi kartını seçin.');
+                    return;
+                }
+                var debt = parseFloat(cardOpt.attr('data-debt')) || 0;
+                if (debt <= 0) {
+                    showToast('info', 'Seçili kartın belirtilen tarihe kadar borcu bulunmuyor.');
+                    return;
+                }
+                $('#home_cc_amount').val(cardOpt.attr('data-debt-fmt')).focus();
+            });
+
+            $('#btnHomeFillSourceBal').on('click', function() {
+                var accOpt = $('#home_cc_sourceAccountId option:selected');
+                if (!accOpt.val()) {
+                    showToast('warning', 'Lütfen önce ödemenin yapılacağı hesabı seçin.');
+                    return;
+                }
+                var avail = parseFloat(accOpt.attr('data-avail')) || 0;
+                if (avail <= 0) {
+                    showToast('info', 'Seçili hesapta kullanılabilir pozitif bakiye bulunmuyor.');
+                    return;
+                }
+                $('#home_cc_amount').val(accOpt.attr('data-avail-fmt')).focus();
+            });
+
+            $('#homeCreditCardPaymentForm').on('submit', function(e) {
+                e.preventDefault();
+                var form = $(this);
+
+                if (!$('#home_cc_targetCardId').val() || !$('#home_cc_sourceAccountId').val()) {
+                    showToast('warning', 'Lütfen kart ve ödeme hesabını seçin.');
+                    return;
+                }
+                var amtVal = ($('#home_cc_amount').val() || '').trim();
+                if (!amtVal || amtVal === '0' || amtVal === '0,00') {
+                    showToast('warning', 'Lütfen geçerli bir ödenecek tutar girin.');
+                    return;
+                }
+
+                var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                var swBg = isDark ? '#252b36' : '#fff';
+                var swCol = isDark ? '#fff' : '#333';
+
+                Swal.fire({
+                    title: 'Ödeme Yapılsın mı?',
+                    text: 'Hesaptan para düşecek ve karta eklenecek.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: 'Evet, Öde',
+                    cancelButtonText: 'Vazgeç',
+                    confirmButtonColor: '#0d6efd',
+                    cancelButtonColor: '#6c757d',
+                    background: swBg,
+                    color: swCol
+                }).then(function(result) {
+                    if (result.isConfirmed) {
+                        var btn = $('#btnHomeCcPaymentSubmit');
+                        var origHtml = btn.html();
+                        btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Ödeniyor...');
+
+                        $.ajax({
+                            url: '/CreditCardPayment/MakePayment',
+                            type: 'POST',
+                            data: form.serialize(),
+                            success: function(res) {
+                                if (res.success) {
+                                    $('#creditCardStatementModal').modal('hide');
+                                    showToast('success', res.message || 'Kredi kartı borcu başarıyla ödendi.');
+                                    setTimeout(function() { location.reload(); }, 700);
+                                } else {
+                                    btn.prop('disabled', false).html(origHtml);
+                                    showToast('error', res.message || 'Ödeme başarısız.');
+                                }
+                            },
+                            error: function() {
+                                btn.prop('disabled', false).html(origHtml);
+                                showToast('error', 'Sunucu hatası oluştu.');
+                            }
+                        });
+                    }
+                });
+            });
+
+            $('#creditCardStatementForm').on('submit', function(e) {
+                e.preventDefault();
+                var form = $(this);
+                var btn = $('#btnCcStatementSubmit');
+                var rawVal = ($('#cc_statement_day').val() || '').toString().trim();
+
+                if (rawVal !== '') {
+                    var parsedDay = parseInt(rawVal, 10);
+                    if (isNaN(parsedDay) || parsedDay < 1 || parsedDay > 31) {
+                        if (typeof showToast === 'function') {
+                            showToast('error', 'Hesap kesim günü 1 ile 31 arasında olmalıdır.');
+                        } else {
+                            alert('Hesap kesim günü 1 ile 31 arasında olmalıdır.');
+                        }
+                        return;
+                    }
+                }
+
+                var origText = btn.html();
+                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Kaydediliyor...');
+
+                $.ajax({
+                    url: '/Home/UpdateStatementDay',
+                    type: 'POST',
+                    data: form.serialize(),
+                    success: function(response) {
+                        btn.prop('disabled', false).html(origText);
+                        if (response.success) {
+                            if (activeCcCard) {
+                                var newDay = response.statement_day;
+                                activeCcCard.attr('data-statementday', newDay ? String(newDay) : '');
+                                var wrapper = activeCcCard.find('.cc-statement-wrapper');
+                                if (newDay) {
+                                    wrapper.html('<span class="badge bg-danger bg-opacity-10 text-danger border border-danger"><i class="bi bi-calendar-event me-1"></i>Kesim: Her ayın ' + newDay + '\'i</span>');
+                                } else {
+                                    wrapper.empty();
+                                }
+                            }
+                            $('#creditCardStatementModal').modal('hide');
+                            if (typeof showToast === 'function') {
+                                showToast('success', response.message || 'Hesap kesim tarihi güncellendi.');
+                            }
+                        } else {
+                            if (typeof showToast === 'function') {
+                                showToast('error', response.message || 'Güncelleme başarısız.');
+                            } else {
+                                alert(response.message || 'Güncelleme başarısız.');
                             }
                         }
                     },

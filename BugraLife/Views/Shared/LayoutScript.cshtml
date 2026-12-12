@@ -199,7 +199,7 @@
             let optionsHtml = '';
             originalSelect.find('option').each(function() {
                 const val = $(this).val();
-                const text = $(this).text();
+                const text = $(this).text().trim();
                 const isSelected = $(this).is(':selected');
 
                 if (val === "") return;
@@ -303,6 +303,20 @@
                         wrapper.find(`.aga-option-item[data-value='${newVal}']`).addClass('selected');
                     }
                 }
+                updateTriggerText();
+            });
+
+            originalSelect.on('aga:refresh', function() {
+                originalSelect.find('option').each(function() {
+                    const val = $(this).val();
+                    if (val === "") return;
+                    const newText = $(this).text().trim();
+                    const item = wrapper.find(`.aga-option-item[data-value='${val}']`);
+                    if (item.length) {
+                        item.attr('data-text', newText).data('text', newText);
+                        item.find('span').text(newText);
+                    }
+                });
                 updateTriggerText();
             });
 
@@ -552,29 +566,124 @@
     }
 
     // --- FAVORİ İŞLEMLERİ ---
+    var editingFavIndex = null;
+    var favDraggingEl = null;
+
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function getFavorites() {
+        try {
+            return JSON.parse(localStorage.getItem('bugraLifeFavs')) || [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function saveFavorites(favs) {
+        localStorage.setItem('bugraLifeFavs', JSON.stringify(favs));
+    }
+
     function loadFavorites() {
-        var favs = JSON.parse(localStorage.getItem('bugraLifeFavs')) || [];
+        var favs = getFavorites();
         var listHtml = '';
         var currentPath = window.location.pathname;
+        var rawQuery = ($('#fav-search-input').val() || '').trim();
+        var query = rawQuery.toLocaleLowerCase('tr-TR');
+        var isFiltering = query.length > 0;
+
+        if (isFiltering) {
+            $('#fav-search-clear').removeClass('d-none');
+        } else {
+            $('#fav-search-clear').addClass('d-none');
+        }
 
         if (favs.length === 0) {
-            $('#favorites-list').html('<li class="text-center text-muted small py-2">Henüz favori yok.</li>');
+            $('#fav-search-wrapper').hide();
+            $('#favorites-list').html('<li class="text-center text-secondary small py-2">Henüz favori yok.</li>');
             $('#fav-count').hide();
         } else {
-            favs.forEach(function(item, index) {
-                listHtml += `
-                    <li class="d-flex justify-content-between align-items-center px-3 py-1 mb-1">
-                        <a class="dropdown-item rounded text-truncate px-2" href="${item.url}" style="font-size: 0.9rem;">
-                            <i class="bi bi-bookmark-fill text-primary me-2 opacity-50"></i>${item.title}
-                        </a>
-                        <button class="btn btn-link text-danger btn-sm p-0 ms-2" onclick="removeFavorite(${index}); event.stopPropagation();">
-                            <i class="bi bi-x-circle-fill"></i>
-                        </button>
-                    </li>
-                `;
-            });
-            $('#favorites-list').html(listHtml);
+            $('#fav-search-wrapper').show();
             $('#fav-count').text(favs.length).show();
+
+            var filtered = favs
+                .map(function(item, index) { return { item: item, index: index }; })
+                .filter(function(entry) {
+                    if (!isFiltering) return true;
+                    var titleMatch = (entry.item.title || '').toLocaleLowerCase('tr-TR').indexOf(query) !== -1;
+                    var urlMatch = (entry.item.url || '').toLocaleLowerCase('tr-TR').indexOf(query) !== -1;
+                    return titleMatch || urlMatch;
+                });
+
+            if (filtered.length === 0) {
+                $('#favorites-list').html('<li class="text-center text-secondary small py-2">Eşleşen favori bulunamadı.</li>');
+            } else {
+                filtered.forEach(function(entry) {
+                    var item = entry.item;
+                    var index = entry.index;
+
+                    if (editingFavIndex === index) {
+                        listHtml += `
+                            <li class="px-3 py-1 mb-1 fav-item" data-index="${index}">
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control fav-rename-input" id="fav-rename-input-${index}" value="${escapeHtml(item.title)}" autocomplete="off" />
+                                    <button type="button" class="btn btn-success" onclick="saveRenameFavorite(${index}); event.stopPropagation();" title="Kaydet">
+                                        <i class="bi bi-check-lg"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-secondary" onclick="cancelRenameFavorite(); event.stopPropagation();" title="İptal">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                </div>
+                            </li>
+                        `;
+                    } else {
+                        var dragAttrs = isFiltering ? '' : 'draggable="true"';
+                        var dragHandle = isFiltering
+                            ? ''
+                            : '<span class="fav-drag-handle text-secondary me-1" title="Sürükleyip sırala" style="cursor: grab;"><i class="bi bi-grip-vertical"></i></span>';
+                        var moveButtons = isFiltering ? '' : `
+                            <button type="button" class="btn btn-link text-secondary btn-sm p-0 ${index === 0 ? 'invisible' : ''}" onclick="moveFavorite(${index}, -1); event.stopPropagation();" title="Yukarı Taşı">
+                                <i class="bi bi-arrow-up-short fs-6"></i>
+                            </button>
+                            <button type="button" class="btn btn-link text-secondary btn-sm p-0 ${index === favs.length - 1 ? 'invisible' : ''}" onclick="moveFavorite(${index}, 1); event.stopPropagation();" title="Aşağı Taşı">
+                                <i class="bi bi-arrow-down-short fs-6"></i>
+                            </button>
+                        `;
+
+                        listHtml += `
+                            <li class="d-flex justify-content-between align-items-center px-3 py-1 mb-1 fav-item" data-index="${index}" ${dragAttrs}>
+                                ${dragHandle}
+                                <a class="dropdown-item rounded text-truncate px-2 flex-grow-1" href="${escapeHtml(item.url)}" style="font-size: 0.9rem;" title="${escapeHtml(item.title)}">
+                                    <i class="bi bi-bookmark-fill text-primary me-2 opacity-50"></i>${escapeHtml(item.title)}
+                                </a>
+                                <div class="d-flex align-items-center gap-1 ms-1 flex-shrink-0">
+                                    ${moveButtons}
+                                    <button type="button" class="btn btn-link text-warning btn-sm p-0" onclick="startRenameFavorite(${index}); event.stopPropagation();" title="İsmini Değiştir">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-link text-danger btn-sm p-0" onclick="removeFavorite(${index}); event.stopPropagation();" title="Sil">
+                                        <i class="bi bi-x-circle-fill"></i>
+                                    </button>
+                                </div>
+                            </li>
+                        `;
+                    }
+                });
+                $('#favorites-list').html(listHtml);
+
+                if (editingFavIndex !== null) {
+                    var renameInput = $('#fav-rename-input-' + editingFavIndex);
+                    if (renameInput.length) {
+                        renameInput.focus().select();
+                    }
+                }
+            }
         }
 
         var exists = favs.some(f => f.url === currentPath);
@@ -595,7 +704,7 @@
     $('#btn-toggle-fav').click(function(e) {
         e.stopPropagation();
 
-        var favs = JSON.parse(localStorage.getItem('bugraLifeFavs')) || [];
+        var favs = getFavorites();
         var currentPath = window.location.pathname;
         var currentTitle = document.title.replace(' - BugraLife Panel', '');
 
@@ -603,23 +712,145 @@
 
         if (existingIndex > -1) {
             favs.splice(existingIndex, 1);
+            if (editingFavIndex === existingIndex) editingFavIndex = null;
             showToast('info', 'Favorilerden çıkarıldı.');
         } else {
             favs.push({ title: currentTitle, url: currentPath });
             showToast('success', 'Favorilere eklendi.');
         }
 
-        localStorage.setItem('bugraLifeFavs', JSON.stringify(favs));
+        saveFavorites(favs);
         loadFavorites();
     });
 
     window.removeFavorite = function(index) {
-        var favs = JSON.parse(localStorage.getItem('bugraLifeFavs')) || [];
+        var favs = getFavorites();
         favs.splice(index, 1);
-        localStorage.setItem('bugraLifeFavs', JSON.stringify(favs));
+        if (editingFavIndex === index) editingFavIndex = null;
+        saveFavorites(favs);
         loadFavorites();
         showToast('info', 'Silindi.');
     };
+
+    window.moveFavorite = function(index, delta) {
+        var favs = getFavorites();
+        var targetIndex = index + delta;
+        if (targetIndex < 0 || targetIndex >= favs.length) return;
+        var temp = favs[index];
+        favs[index] = favs[targetIndex];
+        favs[targetIndex] = temp;
+        editingFavIndex = null;
+        saveFavorites(favs);
+        loadFavorites();
+    };
+
+    window.startRenameFavorite = function(index) {
+        editingFavIndex = index;
+        loadFavorites();
+    };
+
+    window.saveRenameFavorite = function(index) {
+        var input = $('#fav-rename-input-' + index);
+        var newTitle = (input.val() || '').trim();
+        if (!newTitle) {
+            showToast('error', 'Favori adı boş olamaz.');
+            input.focus();
+            return;
+        }
+        var favs = getFavorites();
+        if (favs[index]) {
+            favs[index].title = newTitle;
+            saveFavorites(favs);
+            showToast('success', 'Favori adı güncellendi.');
+        }
+        editingFavIndex = null;
+        loadFavorites();
+    };
+
+    window.cancelRenameFavorite = function() {
+        editingFavIndex = null;
+        loadFavorites();
+    };
+
+    $(document).on('keydown', '.fav-rename-input', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+            var idx = parseInt($(this).closest('.fav-item').attr('data-index'), 10);
+            if (!isNaN(idx)) saveRenameFavorite(idx);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            cancelRenameFavorite();
+        }
+    });
+
+    $('#fav-search-input').on('input', function() {
+        editingFavIndex = null;
+        loadFavorites();
+    });
+
+    $('#fav-search-clear').on('click', function(e) {
+        e.stopPropagation();
+        $('#fav-search-input').val('').focus();
+        loadFavorites();
+    });
+
+    $('#fav-dropdown').on('shown.bs.dropdown', function() {
+        if ($('#fav-search-wrapper').is(':visible')) {
+            $('#fav-search-input').focus();
+        }
+    });
+
+    // Sürükle-Bırak Sıralama (HTML5 Drag & Drop)
+    var favListEl = document.getElementById('favorites-list');
+    if (favListEl) {
+        favListEl.addEventListener('dragstart', function(e) {
+            var item = e.target.closest('.fav-item[draggable="true"]');
+            if (!item) return;
+            favDraggingEl = item;
+            item.classList.add('opacity-50');
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', item.getAttribute('data-index') || '');
+            }
+        });
+
+        favListEl.addEventListener('dragover', function(e) {
+            if (!favDraggingEl) return;
+            e.preventDefault();
+            var target = e.target.closest('.fav-item[draggable="true"]');
+            if (target && target !== favDraggingEl) {
+                var rect = target.getBoundingClientRect();
+                var next = (e.clientY - rect.top) / (rect.bottom - rect.top) > 0.5;
+                if (next) {
+                    target.after(favDraggingEl);
+                } else {
+                    target.before(favDraggingEl);
+                }
+            }
+        });
+
+        favListEl.addEventListener('dragend', function() {
+            if (!favDraggingEl) return;
+            favDraggingEl.classList.remove('opacity-50');
+            favDraggingEl = null;
+
+            var oldFavs = getFavorites();
+            var newFavs = [];
+            favListEl.querySelectorAll('.fav-item').forEach(function(el) {
+                var idx = parseInt(el.getAttribute('data-index'), 10);
+                if (!isNaN(idx) && oldFavs[idx]) {
+                    newFavs.push(oldFavs[idx]);
+                }
+            });
+
+            if (newFavs.length === oldFavs.length) {
+                saveFavorites(newFavs);
+                loadFavorites();
+            }
+        });
+    }
 
     loadFavorites();
 </script>

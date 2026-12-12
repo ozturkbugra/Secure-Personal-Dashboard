@@ -46,7 +46,8 @@ namespace BugraLife.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(Expense expense, string expense_amount,
-            bool is_installment, List<string> InstallmentAmounts, List<DateTime> InstallmentDates, List<string> InstallmentDescriptions)
+            bool is_installment, List<string> InstallmentAmounts, List<DateTime> InstallmentDates, List<string> InstallmentDescriptions,
+            int? fixedexpense_id = null, bool update_fixed_due_day = false)
         {
             // 500 Hatasını önlemek için: 
             // .NET, "Person", "ExpenseType" gibi objelerin formdan dolu gelmesini bekler, 
@@ -126,10 +127,23 @@ namespace BugraLife.Controllers
 
                         expense.is_bankmovement = false;
                         _context.Expenses.Add(expense);
+
+                        string successMessage = "Gider eklendi.";
+                        if (update_fixed_due_day && fixedexpense_id.HasValue && fixedexpense_id.Value > 0)
+                        {
+                            var fixedExp = await _context.FixedExpenses
+                                .FirstOrDefaultAsync(x => x.fixedexpense_id == fixedexpense_id.Value && x.is_active);
+                            if (fixedExp != null)
+                            {
+                                fixedExp.payment_day = expense.expense_date.Day;
+                                successMessage = $"Gider eklendi ve son ödeme günü ayın {fixedExp.payment_day}'i olarak güncellendi.";
+                            }
+                        }
+
                         await _context.SaveChangesAsync();
 
                         var newExpense = await GetExpenseDetails(expense.expense_id);
-                        return Json(new { success = true, message = "Gider eklendi.", data = newExpense, isMultiple = false });
+                        return Json(new { success = true, message = successMessage, data = newExpense, isMultiple = false });
                     }
 
                     return Json(new { success = false, message = "Tutar 0'dan küçük olamaz." });

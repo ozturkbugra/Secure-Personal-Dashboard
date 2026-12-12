@@ -24,9 +24,37 @@ namespace BugraLife.Controllers
             var accounts = await _context.PaymentTypes
                 .Where(x => x.is_creditcard == false && x.is_bank == false)
                 .OrderBy(x => x.paymenttype_order)
+                .AsNoTracking()
                 .ToListAsync();
 
+            var startOfTomorrow = DateTime.Today.AddDays(1);
+
+            var incomes = await _context.Incomes
+                .Where(x => x.income_date < startOfTomorrow)
+                .GroupBy(x => x.paymenttype_id)
+                .Select(g => new { Id = g.Key, Total = g.Sum(x => x.income_amount) })
+                .AsNoTracking()
+                .ToListAsync();
+
+            var expenses = await _context.Expenses
+                .Where(x => x.expense_date < startOfTomorrow)
+                .GroupBy(x => x.paymenttype_id)
+                .Select(g => new { Id = g.Key, Total = g.Sum(x => x.expense_amount) })
+                .AsNoTracking()
+                .ToListAsync();
+
+            var balances = new Dictionary<int, decimal>();
+            foreach (var inc in incomes)
+            {
+                balances[inc.Id] = inc.Total;
+            }
+            foreach (var exp in expenses)
+            {
+                balances[exp.Id] = (balances.TryGetValue(exp.Id, out var cur) ? cur : 0m) - exp.Total;
+            }
+
             ViewBag.Accounts = accounts;
+            ViewBag.Balances = balances;
 
             return View();
         }

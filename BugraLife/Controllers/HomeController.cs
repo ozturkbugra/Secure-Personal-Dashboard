@@ -164,6 +164,7 @@ namespace BugraLife.Controllers
 
                 accountStatuses.Add(new AccountStatus
                 {
+                    PaymentTypeId = pt.paymenttype_id,
                     AccountName = pt.paymenttype_name,
                     Balance = currentBalance,
                     Type = typeName,
@@ -246,6 +247,66 @@ namespace BugraLife.Controllers
 
             return View(model);
             
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateStatementDay(int paymenttype_id, int? statement_day)
+        {
+            var card = await _context.PaymentTypes
+                .FirstOrDefaultAsync(x => x.paymenttype_id == paymenttype_id && x.is_bank == false);
+
+            if (card == null)
+            {
+                return Json(new { success = false, message = "Hesap bulunamadı." });
+            }
+
+            if (!card.is_creditcard)
+            {
+                return Json(new { success = false, message = "Bu hesap bir kredi kartı değil." });
+            }
+
+            if (statement_day.HasValue && (statement_day.Value < 1 || statement_day.Value > 31))
+            {
+                return Json(new { success = false, message = "Hesap kesim günü 1 ile 31 arasında olmalıdır." });
+            }
+
+            card.statement_day = statement_day;
+            await _context.SaveChangesAsync();
+
+            return Json(new
+            {
+                success = true,
+                message = statement_day.HasValue
+                    ? $"{card.paymenttype_name} hesap kesim günü ayın {statement_day.Value}'i olarak güncellendi."
+                    : $"{card.paymenttype_name} hesap kesim günü kaldırıldı.",
+                statement_day = card.statement_day
+            });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateFixedExpenseDueDay(int fixedexpense_id, DateTime selected_date)
+        {
+            var fixedExp = await _context.FixedExpenses
+                .Include(x => x.ExpenseType)
+                .FirstOrDefaultAsync(x => x.fixedexpense_id == fixedexpense_id && x.is_active);
+
+            if (fixedExp == null)
+            {
+                return Json(new { success = false, message = "Sabit gider kaydı bulunamadı." });
+            }
+
+            fixedExp.payment_day = selected_date.Day;
+            await _context.SaveChangesAsync();
+
+            var expName = fixedExp.ExpenseType?.expensetype_name ?? "Sabit gider";
+            return Json(new
+            {
+                success = true,
+                message = $"{expName} son ödeme günü her ayın {fixedExp.payment_day}'i olarak güncellendi.",
+                payment_day = fixedExp.payment_day
+            });
         }
     }
 }

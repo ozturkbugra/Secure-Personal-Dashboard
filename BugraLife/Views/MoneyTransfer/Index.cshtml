@@ -1,6 +1,9 @@
-﻿@{
+﻿@using System.Globalization
+@{
     ViewData["Title"] = "Hesaplar Arası Transfer";
     Layout = "~/Views/Shared/_Layout.cshtml";
+    var trCulture = new CultureInfo("tr-TR");
+    var balances = ViewBag.Balances as Dictionary<int, decimal> ?? new Dictionary<int, decimal>();
 }
 
 <div class="container mt-4">
@@ -16,67 +19,85 @@
                 </div>
 
                 <div class="card-body p-4">
-                    <form id="transferForm">
+                    <form id="transferForm" novalidate>
                         @Html.AntiForgeryToken()
 
-                        <div class="mb-4">
-                            <label class="form-label fw-bold text-secondary">Gönderen Hesap (Kaynak)</label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-secondary bg-opacity-10 border-end-0 text-danger">
-                                    <i class="bi bi-box-arrow-up"></i>
-                                </span>
-                                <select name="sourceAccountId" id="sourceAccountId" class="form-select border-start-0 ps-0" required>
-                                    <option value="">Seçiniz...</option>
-                                    @foreach (var item in ViewBag.Accounts)
-                                    {
-                                        <option value="@item.paymenttype_id">
-                                            @item.paymenttype_name (Mevcut: @item.paymenttype_balance.ToString("N2") ₺)
-                                        </option>
-                                    }
-                                </select>
-                            </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold text-secondary">
+                                <i class="bi bi-box-arrow-up text-danger me-1"></i>Gönderen Hesap (Kaynak)
+                            </label>
+                            <select name="sourceAccountId" id="sourceAccountId" class="aga-select" required>
+                                <option value="">Seçiniz...</option>
+                                @foreach (PaymentType item in ViewBag.Accounts)
+                                {
+                                    decimal bal = balances.TryGetValue(item.paymenttype_id, out var b) ? b : 0m;
+                                    decimal avail = bal > 0 ? bal : 0m;
+
+                                    <option value="@item.paymenttype_id"
+                                            data-name="@item.paymenttype_name"
+                                            data-balance="@bal.ToString(CultureInfo.InvariantCulture)"
+                                            data-avail="@avail.ToString(CultureInfo.InvariantCulture)"
+                                            data-avail-fmt="@avail.ToString("N2", trCulture)">
+                                        @item.paymenttype_name (Mevcut: @bal.ToString("N2", trCulture) ₺)
+                                    </option>
+                                }
+                            </select>
                         </div>
 
-                        <div class="mb-4">
-                            <label class="form-label fw-bold text-secondary">Alıcı Hesap (Hedef)</label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-secondary bg-opacity-10 border-end-0 text-success">
-                                    <i class="bi bi-box-arrow-in-down"></i>
-                                </span>
-                                <select name="targetAccountId" id="targetAccountId" class="form-select border-start-0 ps-0" required>
-                                    <option value="">Seçiniz...</option>
-                                    @foreach (var item in ViewBag.Accounts)
-                                    {
-                                        <option value="@item.paymenttype_id">
-                                            @item.paymenttype_name (Mevcut: @item.paymenttype_balance.ToString("N2") ₺)
-                                        </option>
-                                    }
-                                </select>
-                            </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold text-secondary">
+                                <i class="bi bi-box-arrow-in-down text-success me-1"></i>Alıcı Hesap (Hedef)
+                            </label>
+                            <select name="targetAccountId" id="targetAccountId" class="aga-select" required>
+                                <option value="">Seçiniz...</option>
+                                @foreach (PaymentType item in ViewBag.Accounts)
+                                {
+                                    decimal bal = balances.TryGetValue(item.paymenttype_id, out var b) ? b : 0m;
+                                    decimal avail = bal > 0 ? bal : 0m;
+
+                                    <option value="@item.paymenttype_id"
+                                            data-name="@item.paymenttype_name"
+                                            data-balance="@bal.ToString(CultureInfo.InvariantCulture)"
+                                            data-avail="@avail.ToString(CultureInfo.InvariantCulture)"
+                                            data-avail-fmt="@avail.ToString("N2", trCulture)">
+                                        @item.paymenttype_name (Mevcut: @bal.ToString("N2", trCulture) ₺)
+                                    </option>
+                                }
+                            </select>
                         </div>
 
                         <div class="row">
-                            <div class="col-md-4 mb-3">
+                            <div class="col-md-4 mb-2">
                                 <label class="form-label fw-bold text-secondary">Transfer Tutarı</label>
                                 <div class="input-group">
-                                    <input type="text" name="amount" class="form-control money-input" placeholder="0,00" required autocomplete="off">
+                                    <input type="text" id="transferAmountInput" name="amount" class="form-control money-input fw-bold" placeholder="0,00" required autocomplete="off">
                                     <span class="input-group-text bg-secondary bg-opacity-10 text-secondary">₺</span>
                                 </div>
                             </div>
 
-                            <div class="col-md-4 mb-3">
+                            <div class="col-md-4 mb-2">
                                 <label class="form-label fw-bold text-danger">İşlem Ücreti (Komisyon)</label>
                                 <div class="input-group">
                                     <input type="text" name="commission" class="form-control text-danger money-input" placeholder="0,00" value="0">
                                     <span class="input-group-text bg-danger bg-opacity-10 text-danger">₺</span>
                                 </div>
-                                <small class="text-muted" style="font-size: 0.75rem;">Yoksa 0 bırakınız.</small>
+                                <small class="text-secondary" style="font-size: 0.75rem;">Yoksa 0 bırakınız.</small>
                             </div>
 
-                            <div class="col-md-4 mb-3">
+                            <div class="col-md-4 mb-2">
                                 <label class="form-label fw-bold text-secondary">İşlem Tarihi</label>
-                                <input type="datetime-local" name="date" class="form-control" value="@DateTime.Now.ToString("yyyy-MM-ddTHH:mm")" required>
+                                <input type="datetime-local" id="transferDateInput" name="date" class="form-control" value="@DateTime.Now.ToString("yyyy-MM-ddTHH:mm")" required>
                             </div>
+                        </div>
+
+                        <!-- HIZLI BAKİYE SEÇİMİ -->
+                        <div class="mb-4 mt-1">
+                            <small class="text-secondary d-block mb-1" style="font-size: 0.75rem;">
+                                <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Hızlı Tutar Seçimi (<span id="mt_lblAsOfDate">@DateTime.Today.ToString("dd.MM.yyyy")</span> tarihine kadar):
+                            </small>
+                            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 py-1" id="btnFillSenderBalance">
+                                <i class="bi bi-wallet2 me-1"></i>Gönderen Hesabın Tüm Bakiyesi: <strong id="lblQuickSenderBal">Hesap Seçiniz</strong>
+                            </button>
                         </div>
 
                         <div class="mb-4">
@@ -100,15 +121,75 @@
     <script>
         $(document).ready(function() {
 
-            // 1. AYNI HESAP KONTROLÜ
-            $('select').change(function() {
+            // 1. AYNI HESAP KONTROLÜ & HIZLI BAKİYE BUTONU GÜNCELLEME
+            function refreshSenderQuickButton() {
+                var accOpt = $('#sourceAccountId option:selected');
+                if (accOpt.val()) {
+                    var availFmt = accOpt.attr('data-avail-fmt') || '0,00';
+                    $('#lblQuickSenderBal').text(availFmt + ' ₺');
+                } else {
+                    $('#lblQuickSenderBal').text('Hesap Seçiniz');
+                }
+            }
+
+            var isResettingSameAccount = false;
+            $('#sourceAccountId, #targetAccountId').on('change', function() {
+                if (isResettingSameAccount) return;
                 var source = $('#sourceAccountId').val();
                 var target = $('#targetAccountId').val();
 
-                if(source && target && source == target) {
+                if (source && target && source == target) {
                     Swal.fire('Uyarı', 'Kaynak ve Hedef hesap aynı olamaz!', 'warning');
-                    $(this).val('');
+                    isResettingSameAccount = true;
+                    $(this).val('').trigger('change');
+                    isResettingSameAccount = false;
                 }
+                refreshSenderQuickButton();
+            });
+
+            // İşlem tarihi değiştiğinde o tarihe kadarki hesap bakiyelerini güncelle
+            var mtLastFetchedDate = '@DateTime.Today.ToString("yyyy-MM-dd")';
+            $('#transferDateInput').on('change', function() {
+                var rawDate = $(this).val() || '';
+                var dateOnly = rawDate.split('T')[0];
+                if (!dateOnly || dateOnly === mtLastFetchedDate) return;
+                mtLastFetchedDate = dateOnly;
+
+                $.get('/CreditCardPayment/GetBalancesAsOf', { date: dateOnly }, function(res) {
+                    if (!res || !res.success || !res.accounts) return;
+                    $('#mt_lblAsOfDate').text(res.dateStr);
+
+                    res.accounts.forEach(function(acc) {
+                        if (!acc.isCreditCard) {
+                            var opts = $('#sourceAccountId option[value="' + acc.id + '"], #targetAccountId option[value="' + acc.id + '"]');
+                            opts.each(function() {
+                                $(this).attr('data-balance', acc.balance)
+                                       .attr('data-avail', acc.available)
+                                       .attr('data-avail-fmt', acc.availableFormatted)
+                                       .text(acc.name + ' (Mevcut: ' + acc.balanceFormatted + ' ₺)');
+                            });
+                        }
+                    });
+
+                    $('#sourceAccountId, #targetAccountId').trigger('aga:refresh');
+                    refreshSenderQuickButton();
+                });
+            });
+
+            // Gönderen hesabın tüm bakiyesini doldur
+            $('#btnFillSenderBalance').on('click', function() {
+                var accOpt = $('#sourceAccountId option:selected');
+                if (!accOpt.val()) {
+                    showToast('warning', 'Lütfen önce gönderen hesabı seçin.');
+                    $('#sourceAccountId').focus();
+                    return;
+                }
+                var avail = parseFloat(accOpt.attr('data-avail')) || 0;
+                if (avail <= 0) {
+                    showToast('info', 'Seçili hesapta kullanılabilir pozitif bakiye bulunmuyor.');
+                    return;
+                }
+                $('#transferAmountInput').val(accOpt.attr('data-avail-fmt')).focus();
             });
 
             // 2. OTOMATİK NOKTALAMA (Maskeleme)
@@ -148,8 +229,22 @@
             $('#transferForm').submit(function(e) {
                 e.preventDefault();
 
+                if (!$('#sourceAccountId').val()) {
+                    showToast('warning', 'Lütfen gönderen (kaynak) hesabı seçin.');
+                    return;
+                }
+                if (!$('#targetAccountId').val()) {
+                    showToast('warning', 'Lütfen alıcı (hedef) hesabı seçin.');
+                    return;
+                }
+                var rawAmountVal = ($('input[name="amount"]').val() || '').trim();
+                if (!rawAmountVal || rawAmountVal === '0' || rawAmountVal === '0,00') {
+                    showToast('warning', 'Lütfen geçerli bir transfer tutarı girin.');
+                    $('#transferAmountInput').focus();
+                    return;
+                }
+
                 // Inputlardaki "görünür" değerleri alıyoruz (Örn: "1.000,50")
-                var rawAmountVal = $('input[name="amount"]').val();
                 var rawCommissionVal = $('input[name="commission"]').val();
 
                 // Alert içinde toplama yapmak için sayıya çeviriyoruz

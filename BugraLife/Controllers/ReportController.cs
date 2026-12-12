@@ -726,6 +726,21 @@ namespace BugraLife.Controllers
                                     instInfo = desc.Substring(0, idx + 6).Trim();
                                 }
 
+                                bool isLast = false;
+                                string checkTarget = !string.IsNullOrEmpty(instInfo) ? instInfo : desc;
+                                var match = System.Text.RegularExpressions.Regex.Match(checkTarget, @"(\d+)\s*/\s*(\d+)");
+                                if (match.Success &&
+                                    int.TryParse(match.Groups[1].Value, out int curInst) &&
+                                    int.TryParse(match.Groups[2].Value, out int totInst) &&
+                                    totInst > 0 && curInst == totInst)
+                                {
+                                    isLast = true;
+                                }
+                                else if (desc.IndexOf("Son Taksit", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    isLast = true;
+                                }
+
                                 return new InstallmentItemDetail
                                 {
                                     ExpenseId = item.expense_id,
@@ -734,19 +749,27 @@ namespace BugraLife.Controllers
                                     Description = desc,
                                     ExpenseTypeName = item.ExpenseType?.expensetype_name ?? "-",
                                     PersonName = item.Person?.person_name ?? "-",
-                                    InstallmentInfo = instInfo
+                                    InstallmentInfo = instInfo,
+                                    IsLastInstallment = isLast
                                 };
                             }).ToList();
+
+                            aGroup.LastInstallmentCount = aGroup.Items.Count(x => x.IsLastInstallment);
+                            aGroup.LastInstallmentTotal = aGroup.Items.Where(x => x.IsLastInstallment).Sum(x => x.Amount);
 
                             return aGroup;
                         }).ToList();
 
                     mGroup.Accounts = accountGroups;
+                    mGroup.LastInstallmentCount = accountGroups.Sum(a => a.LastInstallmentCount);
+                    mGroup.LastInstallmentTotal = accountGroups.Sum(a => a.LastInstallmentTotal);
                     return mGroup;
                 }).ToList();
 
             model.Months = monthGroups;
             model.DistinctMonthCount = monthGroups.Count;
+            model.TotalLastInstallmentCount = monthGroups.Sum(m => m.LastInstallmentCount);
+            model.TotalLastInstallmentAmount = monthGroups.Sum(m => m.LastInstallmentTotal);
 
             return model;
         }

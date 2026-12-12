@@ -143,11 +143,16 @@ Yeni hesap açılışında bakiye ≠ 0 ise aynı şekilde "Hesap Açılış Bak
 Kredi kartı da bir `PaymentType`'tır (`is_creditcard=true`). Kartla yapılan harcama giderdir
 (bakiye eksiye gider = borç). **CreditCardPayment** işlemi tek transaction'da: kaynak hesaptan
 Expense (para çıkışı) + kredi kartına Income (borç azalışı) yazar; ikisi de `is_bankmovement=true`.
+Hem `/CreditCardPayment` sayfasında hem de `/Home` üzerindeki kredi kartı modalının **"Kredi Kartı Ödeme"**
+sekmesinde seçilen işlem tarihine kadarki (`GetBalancesAsOf`) kartın borcunu veya ödeme yapılacak
+hesabın tüm bakiyesini tek tıkla tutar alanına dolduran hızlı seçim butonları bulunur. Ayrıca `/CreditCardPayment`
+ekranında tüm kartların ve seçili kartın hem **o tarihe kadarki güncel borcu** hem de **gelecek taksitler dahil total borcu** birlikte gösterilir ve ikisi de hızlı seçimle doldurulabilir.
 
 ### 6.3 Para transferi / virman (`MoneyTransfer`)
 Tek DB transaction'da: kaynaktan Expense, hedefe Income (ana tutar, `is_bankmovement=true`),
 komisyon varsa kaynaktan ayrı bir Expense (`is_commission` gider türü, `is_bankmovement=false`
-— yani normal gider raporlarında görünür). Kaynak = hedef olamaz.
+— yani normal gider raporlarında görünür). Kaynak = hedef olamaz. Formda seçilen işlem tarihine
+kadarki gönderen hesabın tüm bakiyesini tek tıkla doldurma butonu bulunur.
 
 ### 6.4 `is_bankmovement` bayrağının anlamı
 `true` = sistemin ürettiği iç hesap-hareketi (virman, kk ödeme, açılış/düzeltme fişi).
@@ -185,17 +190,21 @@ sorgulara `AsNoTracking()` eklendi. Yeni dashboard sorgusu eklerken bu desenlere
 içinde `await ...Async()` çağırma.
 
 ## 6.10 Dashboard gösterim kuralları (Home/Index)
-- **Sabit gider kartlarında ödeme hesabı rozeti & son ödenen tutar:** `FixedExpense.paymenttype_id` doluysa hesap
+- **Sabit gider kartlarında ödeme hesabı rozeti, son ödenen tutar & son ödeme günü güncelleme:** `FixedExpense.paymenttype_id` doluysa hesap
   adı rozetle gösterilir. Bu ay ödenmişse `Ödenen: XX,XX ₺` (yeşil), henüz ödenmemişse tahmin/öngörü için
-  bir önceki en son ödeme `Son Ödenen: XX,XX ₺` (`.text-theme` güçlü vurguyla) gösterilir.
+  bir önceki en son ödeme `Son Ödenen: XX,XX ₺` (`.text-theme` güçlü vurguyla) gösterilir. Hızlı gider kaydet
+  modalında isteğe bağlı **"Son ödeme tarihini de değiştir"** kutucuğu bulunur; işaretlenirse seçilen ödeme tarihinin
+  gününe göre `FixedExpense.payment_day` güncellenir (giderle birlikte veya sadece gün güncelleme olarak).
 - **Sabit giderler özet kartları (2 kart):** Sabit gider kartlarının hemen üstünde bu ay ödenen toplam tutar
   (`Ödenen Sabit Giderler`, yeşil) ve henüz ödenmemiş sabit giderlerin tahmini toplam tutarı
   (`Kalan / Ödenmeyen Sabit Giderler`, kırmızı) özet olarak gösterilir.
 - **Hesap kartları sıralaması:** `HomeController` `paymentTypes`'ı önce kredi kartları
   (`OrderByDescending(is_creditcard)`), sonra `paymenttype_order` ile sıralar. Yani kartlar üstte.
-- **Kredi kartı bakiye etiketi:** `Balance < 0` → "Güncel Borç", `> 0` → "Artı Bakiye",
+- **Kredi kartı bakiye etiketi & sekmeli modal:** `Balance < 0` → "Güncel Borç", `> 0` → "Artı Bakiye",
   `== 0` → "Borç Yok" (sıfırda "Artı Bakiye" YAZMAZ). Kesim günü `AccountStatus.StatementDay`
-  doluysa ayrı rozetle ("Kesim: Her ayın X'i") gösterilir.
+  doluysa ayrı rozetle ("Kesim: Her ayın X'i") gösterilir. Kredi kartına tıklandığında açılan modalda
+  **"Hesap Kesim Tarihi"** ve **"Kredi Kartı Ödeme"** sekmeleri yer alır (kart üzerindeki "Borç Öde" butonu
+  doğrudan ödeme sekmesini açar).
 - **Genel bakiye özeti (3 kart):** hesap kartlarının üstünde `TotalCash` (kredi kartı hariç
   hesap toplamı), `TotalCreditCardDebt` (`Math.Abs`, negatif kart bakiyeleri toplamı) ve
   `NetBalance` (tüm hesapların/kartların toplamı = nakit − borç) gösterilir. Değerler
@@ -275,7 +284,7 @@ Tema değişiminde (`data-theme="light"` ↔ `data-theme="dark"`) statik sınıf
 
 `ReportController` alt raporları: Hesap Bakiyeleri, Hesap Hareketleri,
 Gelir/Gider, Gelir Türü, Gider Türü, Borç/Alacak, Portföy, Aylık Kategori Giderleri (`MonthlyCategoryExpenses`), Tahmini Aylık Ödeme (`EstimatedMonthlyPayment` — kredi kartı kesim dönemi + ortalama sabit giderler + isteğe bağlı filtrelenebilir kategori ortalamaları), Taksitli İşlemler (`Installments` - Kalan Taksitler & `InstallmentsHistory` - Geçmiş Taksitler). 
-Taksitli İşlemler Raporu ay ay ve kredi kartı/hesap bazında collapse ile gruplanır; her kartın altında ilgili ayın taksitleri (vade, gider türü, açıklama, kişi, tutar) gösterilir. Her raporun veri üretimi
+Taksitli İşlemler Raporu ay ay ve kredi kartı/hesap bazında iki seviyeli collapse ile gruplanır (ay başlıkları tek tek veya üstteki "Ayları Gizle (Sadece Tutarlar)" butonuyla daraltılıp yalnızca aylık toplamlar görüntülenebilir); her kartın altında ilgili ayın taksitleri (vade, gider türü, açıklama, kişi, tutar) gösterilir ve son taksitler (`X/X`, ör. `6/6`) yeşil satır + `SON TAKSİT` rozetiyle belirgin biçimde vurgulanır. Her raporun veri üretimi
 `Build...(...)` private metoduna taşındı; view aksiyonu (`X`), Excel ve PDF export aksiyonu
 (`XExport(format, ...)`) **aynı builder'ı** paylaşır (fillViewBag bayrağı: export'ta ViewBag
 doldurulmaz). Export ortak `Helpers/ReportExport.cs` ile üretilir (Excel=ClosedXML, PDF=QuestPDF,

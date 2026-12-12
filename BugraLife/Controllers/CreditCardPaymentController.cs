@@ -17,20 +17,122 @@ namespace BugraLife.Controllers
             _context = context;
         }
 
+        // YARDIMCI: asOfDate verilirse o tarihe kadarki (gelecek taksitler hariç), null verilirse tüm zamanlar (gelecek taksitler dahil total) SUM bakiyeleri
+        private async Task<Dictionary<int, decimal>> GetAccountBalancesAsOfAsync(DateTime? asOfDate)
+        {
+            var incomesQuery = _context.Incomes.AsNoTracking().AsQueryable();
+            var expensesQuery = _context.Expenses.AsNoTracking().AsQueryable();
+
+            if (asOfDate.HasValue)
+            {
+                var startOfNextDay = asOfDate.Value.Date.AddDays(1);
+                incomesQuery = incomesQuery.Where(x => x.income_date < startOfNextDay);
+                expensesQuery = expensesQuery.Where(x => x.expense_date < startOfNextDay);
+            }
+
+            var incomes = await incomesQuery
+                .GroupBy(x => x.paymenttype_id)
+                .Select(g => new { Id = g.Key, Total = g.Sum(x => x.income_amount) })
+                .ToListAsync();
+
+            var expenses = await expensesQuery
+                .GroupBy(x => x.paymenttype_id)
+                .Select(g => new { Id = g.Key, Total = g.Sum(x => x.expense_amount) })
+                .ToListAsync();
+
+            var map = new Dictionary<int, decimal>();
+            foreach (var inc in incomes)
+            {
+                map[inc.Id] = inc.Total;
+            }
+            foreach (var exp in expenses)
+            {
+                map[exp.Id] = (map.TryGetValue(exp.Id, out var cur) ? cur : 0m) - exp.Total;
+            }
+
+            return map;
+        }
+
+        // AJAX: İşlem tarihi değiştiğinde o tarihe kadarki ve total kart borcu ile hesap bakiyelerini döner
+        [HttpGet]
+        public async Task<IActionResult> GetBalancesAsOf(DateTime? date)
+        {
+            var targetDate = date ?? DateTime.Today;
+            var balances = await GetAccountBalancesAsOfAsync(targetDate);
+            var totalBalances = await GetAccountBalancesAsOfAsync(null);
+            var trCulture = new CultureInfo("tr-TR");
+
+            var accounts = await _context.PaymentTypes
+                .Where(x => x.is_bank == false)
+                .AsNoTracking()
+                .ToListAsync();
+
+            decimal allCardsAsOfDebt = 0m;
+            decimal allCardsTotalDebt = 0m;
+
+            var result = accounts.Select(pt =>
+            {
+                decimal bal = balances.TryGetValue(pt.paymenttype_id, out var b) ? b : 0m;
+                decimal debt = bal < 0 ? Math.Abs(bal) : 0m;
+                decimal avail = bal > 0 ? bal : 0m;
+
+                decimal totBal = totalBalances.TryGetValue(pt.paymenttype_id, out var tb) ? tb : 0m;
+                decimal totDebt = totBal < 0 ? Math.Abs(totBal) : 0m;
+
+                if (pt.is_creditcard)
+                {
+                    allCardsAsOfDebt += debt;
+                    allCardsTotalDebt += totDebt;
+                }
+
+                return new
+                {
+                    id = pt.paymenttype_id,
+                    name = pt.paymenttype_name,
+                    isCreditCard = pt.is_creditcard,
+                    balance = bal,
+                    balanceFormatted = bal.ToString("N2", trCulture),
+                    debt = debt,
+                    debtFormatted = debt.ToString("N2", trCulture),
+                    totalBalance = totBal,
+                    totalBalanceFormatted = totBal.ToString("N2", trCulture),
+                    totalDebt = totDebt,
+                    totalDebtFormatted = totDebt.ToString("N2", trCulture),
+                    available = avail,
+                    availableFormatted = avail.ToString("N2", trCulture)
+                };
+            }).ToList();
+
+            return Json(new
+            {
+                success = true,
+                dateStr = targetDate.ToString("dd.MM.yyyy"),
+                allCardsAsOfDebtFormatted = allCardsAsOfDebt.ToString("N2", trCulture),
+                allCardsTotalDebtFormatted = allCardsTotalDebt.ToString("N2", trCulture),
+                accounts = result
+            });
+        }
+
         // SAYFA: Ödeme Formu
         public async Task<IActionResult> Index()
         {
             // 1. ÖDENECEK KARTLAR (Sadece Kredi Kartları)
             ViewBag.CreditCards = await _context.PaymentTypes
-                .Where(x => x.is_creditcard == true)
+                .Where(x => x.is_creditcard == true && x.is_bank == false)
                 .OrderBy(x => x.paymenttype_order)
+                .AsNoTracking()
                 .ToListAsync();
 
             // 2. KAYNAK HESAPLAR (Kredi Kartı Olmayanlar: Nakit, Banka Hesabı vb.)
             ViewBag.SourceAccounts = await _context.PaymentTypes
                 .Where(x => x.is_creditcard == false && x.is_bank == false)
                 .OrderBy(x => x.paymenttype_order)
+                .AsNoTracking()
                 .ToListAsync();
+
+            // 3. BUGÜNE KADARKİ GERÇEK BAKİYELER (Gelecek taksitler hariç) & TOTAL BAKİYELER (Gelecek taksitler dahil)
+            ViewBag.Balances = await GetAccountBalancesAsOfAsync(DateTime.Today);
+            ViewBag.TotalBalances = await GetAccountBalancesAsOfAsync(null);
 
             return View();
         }

@@ -40,6 +40,7 @@ namespace BugraLife.Models
 
     public class AccountStatus
     {
+        public int PaymentTypeId { get; set; }
         public string AccountName { get; set; }
         public decimal Balance { get; set; }
         public string Type { get; set; } // "Kasa", "Banka", "Kredi Kartı"
