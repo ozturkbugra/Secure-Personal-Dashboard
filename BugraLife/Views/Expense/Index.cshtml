@@ -105,22 +105,22 @@
 </div>
 
 <div class="modal fade" id="createModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-fullscreen-sm-down modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header border-0">
                 <h5 class="modal-title fw-bold text-danger">Yeni Gider Ekle</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form id="createForm" method="post" novalidate>
+            <form id="createForm" method="post" novalidate class="d-flex flex-column flex-grow-1 overflow-hidden">
                 <div class="modal-body">
                     <div class="row">
-                        <div class="col-md-6 mb-3">
+                        <div class="col-6 col-md-6 mb-3">
                             <label class="form-label">Tarih (İlk Taksit Tarihi)</label>
                             <input type="date" name="expense_date" class="form-control" value="@DateTime.Now.ToString("yyyy-MM-dd")" required>
                         </div>
-                        <div class="col-md-6 mb-3">
+                        <div class="col-6 col-md-6 mb-3">
                             <label class="form-label">Toplam Tutar</label>
-                            <input type="text" name="expense_amount" id="total_amount" class="form-control money-input" required placeholder="0,00" autocomplete="off">
+                            <input type="text" inputmode="decimal" name="expense_amount" id="total_amount" class="form-control money-input" required placeholder="0,00" autocomplete="off">
                         </div>
                     </div>
 
@@ -187,9 +187,9 @@
                         <textarea name="expense_description" class="form-control" rows="2"></textarea>
                     </div>
                 </div>
-                <div class="modal-footer border-0">
-                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
-                    <button type="submit" class="btn btn-danger">Kaydet</button>
+                <div class="modal-footer border-0 d-flex gap-2">
+                    <button type="button" class="btn btn-light flex-fill flex-sm-grow-0 py-2" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-danger flex-fill flex-sm-grow-0 py-2 fw-bold">Kaydet</button>
                 </div>
             </form>
         </div>
@@ -197,24 +197,24 @@
 </div>
 
 <div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header border-0">
                 <h5 class="modal-title fw-bold text-warning">Gider Düzenle</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form id="editForm" method="post" novalidate>
+            <form id="editForm" method="post" novalidate class="d-flex flex-column flex-grow-1 overflow-hidden">
                 <div class="modal-body">
                     <input type="hidden" name="expense_id" id="edit_id">
 
                     <div class="row">
-                        <div class="col-md-6 mb-3">
+                        <div class="col-6 col-md-6 mb-3">
                             <label class="form-label">Tarih</label>
                             <input type="date" name="expense_date" id="edit_date" class="form-control" required>
                         </div>
-                        <div class="col-md-6 mb-3">
+                        <div class="col-6 col-md-6 mb-3">
                             <label class="form-label">Tutar</label>
-                            <input type="text" name="expense_amount" id="edit_amount" class="form-control money-input" required autocomplete="off">
+                            <input type="text" inputmode="decimal" name="expense_amount" id="edit_amount" class="form-control money-input" required autocomplete="off">
                         </div>
                     </div>
 
@@ -266,9 +266,9 @@
                         <textarea name="expense_description" id="edit_desc" class="form-control" rows="2"></textarea>
                     </div>
                 </div>
-                <div class="modal-footer border-0">
-                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
-                    <button type="submit" class="btn btn-warning text-white">Güncelle</button>
+                <div class="modal-footer border-0 d-flex gap-2">
+                    <button type="button" class="btn btn-light flex-fill flex-sm-grow-0 py-2" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-warning text-white flex-fill flex-sm-grow-0 py-2 fw-bold">Güncelle</button>
                 </div>
             </form>
         </div>

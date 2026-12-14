@@ -21,6 +21,7 @@ namespace BugraLife.Controllers
         public async Task<IActionResult> Index(bool showAll = false)
         {
             var query = _context.Incomes
+                .AsNoTracking()
                 .Include(x => x.IncomeType)
                 .Include(x => x.PaymentType)
                 .Include(x => x.Person)
@@ -35,9 +36,9 @@ namespace BugraLife.Controllers
             var list = await query.OrderByDescending(x => x.income_date).ToListAsync();
 
             ViewBag.ShowAll = showAll;
-            ViewBag.IncomeTypes = await _context.IncomeTypes.Where(x => x.is_bank == false).OrderBy(x => x.incometype_order).ToListAsync();
-            ViewBag.PaymentTypes = await _context.PaymentTypes.Where(x => x.is_bank == false).OrderBy(x => x.paymenttype_order).ToListAsync();
-            ViewBag.Persons = await _context.Persons.Where(x => x.is_bank == false).OrderBy(x => x.person_order).ToListAsync();
+            ViewBag.IncomeTypes = await _context.IncomeTypes.AsNoTracking().Where(x => x.is_bank == false).OrderBy(x => x.incometype_order).ToListAsync();
+            ViewBag.PaymentTypes = await _context.PaymentTypes.AsNoTracking().Where(x => x.is_bank == false).OrderBy(x => x.paymenttype_order).ToListAsync();
+            ViewBag.Persons = await _context.Persons.AsNoTracking().Where(x => x.is_bank == false).OrderBy(x => x.person_order).ToListAsync();
 
             return View(list);
         }

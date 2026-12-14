@@ -610,7 +610,7 @@ else
 
 <!-- HIZLI GİDER KAYDET MODAL -->
 <div class="modal fade" id="quickExpenseModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down modal-dialog-scrollable">
         <div class="modal-content shadow-lg border-0" style="background-color: var(--card-bg, #212529); color: var(--text-color, #fff); border: 1px solid var(--border-color, rgba(255,255,255,0.15)) !important;">
             <div class="modal-header border-bottom border-secondary border-opacity-25 pb-3">
                 <div>
@@ -640,7 +640,7 @@ else
                             <span class="text-secondary small fw-normal" id="quick_last_amount_hint"></span>
                         </label>
                         <div class="input-group">
-                            <input type="text" name="expense_amount" id="quick_amount" class="form-control form-control-lg money-input fw-bold text-success" required placeholder="0,00" autocomplete="off" style="font-size: 1.4rem;">
+                            <input type="text" inputmode="decimal" name="expense_amount" id="quick_amount" class="form-control form-control-lg money-input fw-bold text-success" required placeholder="0,00" autocomplete="off" style="font-size: 1.4rem;">
                             <span class="input-group-text fw-bold">₺</span>
                         </div>
                     </div>

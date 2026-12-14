@@ -37,8 +37,8 @@
         // Eski hafıza kaydını temizle ki ilk yüklemede kapalı gelmeye zorlamasın
         localStorage.removeItem('sb|sidebar-toggle');
 
-        // Hamburger ve mobil kapatma butonuna basınca esnek şekilde açılıp kapansın
-        $("#menu-toggle, #sidebar-close-btn").off('click').on('click', function(e) {
+        // Hamburger, mobil kapatma ve mobil alt menü butonuna basınca esnek şekilde açılıp kapansın
+        $("#menu-toggle, #sidebar-close-btn, #mobile-bottom-menu-btn").off('click').on('click', function(e) {
             if (e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -47,6 +47,19 @@
                 wrapper.classList.toggle('toggled');
             }
         });
+
+        // Mobil alt gezinme çubuğunda aktif sekmeyi işaretle
+        (function() {
+            var currentPath = window.location.pathname.toLowerCase();
+            $('.mobile-bottom-nav-item[data-nav-match]').each(function() {
+                var target = ($(this).attr('data-nav-match') || '').toLowerCase();
+                if (currentPath === '/' && target === '/home') {
+                    $(this).addClass('active');
+                } else if (target && (currentPath === target || currentPath.startsWith(target + '/'))) {
+                    $(this).addClass('active');
+                }
+            });
+        })();
 
         // Mobil modda açılan menünün dışında bir yere tıklandığında menüyü kapat
         $("#page-content-wrapper").on('click', function(e) {
@@ -142,12 +155,26 @@
 
 
         // =========================================================
-        // 4. DATATABLES OTOMATİK KURULUM
+        // 4. DATATABLES OTOMATİK KURULUM (Inline Türkçe - ek ağ isteği yok)
         // =========================================================
         if ($.fn.DataTable) {
             $('.datatable').DataTable({
                 language: {
-                    url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/tr.json'
+                    emptyTable: "Tabloda herhangi bir veri mevcut değil",
+                    info: "_TOTAL_ kayıttan _START_ - _END_ arasındaki kayıtlar gösteriliyor",
+                    infoEmpty: "Kayıt yok",
+                    infoFiltered: "(_MAX_ kayıt içerisinden bulunan)",
+                    lengthMenu: "Sayfada _MENU_ kayıt göster",
+                    loadingRecords: "Yükleniyor...",
+                    processing: "İşleniyor...",
+                    search: "Ara:",
+                    zeroRecords: "Eşleşen kayıt bulunamadı",
+                    paginate: {
+                        first: "İlk",
+                        last: "Son",
+                        next: "Sonraki",
+                        previous: "Önceki"
+                    }
                 },
                 responsive: true,
                 drawCallback: function() {

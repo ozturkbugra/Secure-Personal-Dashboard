@@ -15,6 +15,10 @@ QuestPDF.Settings.UseSystemFonts = true;
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
 
 // Giriş deneme takibi (rate-limit / kademeli kilit) — singleton, bellekte tutulur.
 builder.Services.AddSingleton<BugraLife.Services.LoginAttemptTracker>();
@@ -166,7 +170,18 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
+app.UseResponseCompression();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var path = ctx.Context.Request.Path;
+        if (path.StartsWithSegments("/lib") || path.StartsWithSegments("/css") || path.StartsWithSegments("/js"))
+        {
+            ctx.Context.Response.Headers.CacheControl = "public,max-age=604800";
+        }
+    }
+});
 
 app.UseRouting();
 

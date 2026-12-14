@@ -171,11 +171,15 @@ namespace BugraLife.Migrations
 
                     b.HasKey("expense_id");
 
+                    b.HasIndex("expense_date");
+
                     b.HasIndex("expensetype_id");
 
                     b.HasIndex("paymenttype_id");
 
                     b.HasIndex("person_id");
+
+                    b.HasIndex("is_bankmovement", "expense_date");
 
                     b.ToTable("Expenses");
                 });
@@ -410,11 +414,15 @@ namespace BugraLife.Migrations
 
                     b.HasKey("income_id");
 
+                    b.HasIndex("income_date");
+
                     b.HasIndex("incometype_id");
 
                     b.HasIndex("paymenttype_id");
 
                     b.HasIndex("person_id");
+
+                    b.HasIndex("is_bankmovement", "income_date");
 
                     b.ToTable("Incomes");
                 });
@@ -626,6 +634,8 @@ namespace BugraLife.Migrations
                         .HasColumnType("bit");
 
                     b.HasKey("plannedtodo_id");
+
+                    b.HasIndex("plannedtodo_done", "plannedtodo_date");
 
                     b.ToTable("PlannedToDos");
                 });

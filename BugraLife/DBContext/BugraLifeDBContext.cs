@@ -43,6 +43,27 @@ namespace BugraLife.DBContext
         public DbSet<ShoppingItem> ShoppingItems { get; set; }
         public DbSet<ShoppingPriceHistory> ShoppingPriceHistories { get; set; }
 
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<Expense>(entity =>
+            {
+                entity.HasIndex(e => e.expense_date);
+                entity.HasIndex(e => new { e.is_bankmovement, e.expense_date });
+            });
+
+            modelBuilder.Entity<Income>(entity =>
+            {
+                entity.HasIndex(i => i.income_date);
+                entity.HasIndex(i => new { i.is_bankmovement, i.income_date });
+            });
+
+            modelBuilder.Entity<PlannedToDo>(entity =>
+            {
+                entity.HasIndex(t => new { t.plannedtodo_done, t.plannedtodo_date });
+            });
+        }
 
     }
 }

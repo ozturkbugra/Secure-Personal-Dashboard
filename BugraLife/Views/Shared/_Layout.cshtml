@@ -5,6 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - BugraLife Panel</title>
 
+    <script>
+        (function () {
+            if (localStorage.getItem('theme') === 'dark') {
+                document.documentElement.setAttribute('data-theme', 'dark');
+            }
+        })();
+    </script>
+
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://cdn.datatables.net" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
@@ -225,7 +238,11 @@
                                 <div style="font-weight:600; font-size:0.9rem;">@User.Identity?.Name</div>
                                 <small class="">Admin</small>
                             </div>
-                            <img src="https://ui-avatars.com/api/?name=@(User.Identity?.Name ?? "User")&background=random" class="profile-img">
+                            @{
+                                var userName = User.Identity?.Name ?? "U";
+                                var userInitial = userName.Substring(0, 1).ToUpperInvariant();
+                            }
+                            <div class="profile-img profile-avatar-badge" aria-hidden="true">@userInitial</div>
                         </div>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
                             <li><a class="dropdown-item" href="/Settings"><i class="bi bi-person me-2"></i> Profilim</a></li>
@@ -245,6 +262,30 @@
             </footer>
         </div>
     </div>
+
+    <!-- Mobil Alt Gezinme Çubuğu -->
+    <nav class="mobile-bottom-nav d-md-none" aria-label="Mobil Hızlı Menü">
+        <a href="/Home" class="mobile-bottom-nav-item" data-nav-match="/Home">
+            <i class="bi bi-speedometer2"></i>
+            <span>Ana Sayfa</span>
+        </a>
+        <a href="/Expense" class="mobile-bottom-nav-item" data-nav-match="/Expense">
+            <i class="bi bi-arrow-down-circle"></i>
+            <span>Giderler</span>
+        </a>
+        <a href="/Income" class="mobile-bottom-nav-item" data-nav-match="/Income">
+            <i class="bi bi-arrow-up-circle"></i>
+            <span>Gelirler</span>
+        </a>
+        <a href="/Shopping" class="mobile-bottom-nav-item" data-nav-match="/Shopping">
+            <i class="bi bi-cart3"></i>
+            <span>Alışveriş</span>
+        </a>
+        <button type="button" class="mobile-bottom-nav-item" id="mobile-bottom-menu-btn">
+            <i class="bi bi-grid-fill"></i>
+            <span>Menü</span>
+        </button>
+    </nav>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>

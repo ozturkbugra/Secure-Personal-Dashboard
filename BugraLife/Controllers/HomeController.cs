@@ -135,6 +135,7 @@ namespace BugraLife.Controllers
 
             // Bugüne kadar olan Gelirleri çekip grupla
             var incomes = await _context.Incomes
+                .AsNoTracking()
                 .Where(x => x.income_date < startOfTomorrow) // GELECEK DAHİL DEĞİL
                 .GroupBy(x => x.paymenttype_id)
                 .Select(g => new { Id = g.Key, Total = g.Sum(x => x.income_amount) })
@@ -142,6 +143,7 @@ namespace BugraLife.Controllers
 
             // Bugüne kadar olan Giderleri çekip grupla
             var expenses = await _context.Expenses
+                .AsNoTracking()
                 .Where(x => x.expense_date < startOfTomorrow) // GELECEK DAHİL DEĞİL
                 .GroupBy(x => x.paymenttype_id)
                 .Select(g => new { Id = g.Key, Total = g.Sum(x => x.expense_amount) })
@@ -206,6 +208,7 @@ namespace BugraLife.Controllers
 
 
             model.DebtorBalances = await _context.Movements
+                .AsNoTracking()
                 .Include(x => x.Debtor)
                 .Include(x => x.Ingredient)
                 .GroupBy(x => new { x.debtor_id, x.Debtor.debtor_name, x.ingredient_id, x.Ingredient.ingredient_name })
@@ -223,6 +226,7 @@ namespace BugraLife.Controllers
 
 
             var portfolioBalances = await _context.Assets
+                .AsNoTracking()
                 .Include(x => x.Ingredient)
                 .GroupBy(x => new { x.ingredient_id, x.Ingredient.ingredient_name })
                 .Select(g => new PortfolioGroupedItem
