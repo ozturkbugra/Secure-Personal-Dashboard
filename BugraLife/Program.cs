@@ -10,8 +10,18 @@ var builder = WebApplication.CreateBuilder(args);
 
 // QuestPDF ücretsiz Community lisansı (PDF export için).
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
-// 2026.9+ sistem fontlarını varsayılan kullanmaz; "Arial" + ₺ için aç.
-QuestPDF.Settings.UseSystemFonts = true;
+// Paylaşımlı hostingde C:\Windows\Fonts taramasını (native bellek/yetki riski) kapat;
+// yalnızca projeyle paketlenen Arial fontlarını kaydet.
+QuestPDF.Settings.UseSystemFonts = false;
+foreach (var fontFile in new[] { "arial.ttf", "arialbd.ttf" })
+{
+    var fontPath = Path.Combine(builder.Environment.ContentRootPath, "Fonts", fontFile);
+    if (File.Exists(fontPath))
+    {
+        using var fontStream = File.OpenRead(fontPath);
+        QuestPDF.Drawing.FontManager.RegisterFont(fontStream);
+    }
+}
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
@@ -68,7 +78,10 @@ using (var scope = app.Services.CreateScope())
         // Scripts/DB_MigrationHistory_Fix.sql dosyasını bir kez çalıştırıp
         // __EFMigrationsHistory tablosunu doldurmalısın; aksi halde Migrate zaten
         // var olan tabloları yeniden oluşturmaya çalışıp hata verir.
-        context.Database.Migrate();
+        if (context.Database.GetPendingMigrations().Any())
+        {
+            context.Database.Migrate();
+        }
 
         if (!context.LoginUser.Any())
         {

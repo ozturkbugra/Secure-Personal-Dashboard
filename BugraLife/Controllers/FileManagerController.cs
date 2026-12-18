@@ -316,12 +316,10 @@ namespace BugraLife.Controllers
             if (IsInsideRoot(rootPath, fullPath) && System.IO.File.Exists(fullPath))
             {
                 var provider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
-                if (!provider.TryGetContentType(fullPath, out string contentType)) contentType = "application/octet-stream";
+                if (!provider.TryGetContentType(fullPath, out string? contentType)) contentType = "application/octet-stream";
 
-                var fileStream = new FileStream(fullPath, FileMode.Open, FileAccess.Read);
-
-                if (isInline) return File(fileStream, contentType); // Tarayıcıda aç
-                return File(fileStream, contentType, Path.GetFileName(fullPath)); // İndir
+                if (isInline) return PhysicalFile(fullPath, contentType, enableRangeProcessing: true); // Tarayıcıda aç
+                return PhysicalFile(fullPath, contentType, Path.GetFileName(fullPath), enableRangeProcessing: true); // İndir
             }
 
             return RedirectToAction("Index");
@@ -459,10 +457,9 @@ namespace BugraLife.Controllers
             if (IsInsideRoot(rootPath, fullPath) && System.IO.File.Exists(fullPath))
             {
                 var provider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
-                if (!provider.TryGetContentType(fullPath, out string contentType)) contentType = "application/octet-stream";
+                if (!provider.TryGetContentType(fullPath, out string? contentType)) contentType = "application/octet-stream";
 
-                var fileStream = new FileStream(fullPath, FileMode.Open, FileAccess.Read);
-                return File(fileStream, contentType, Path.GetFileName(fullPath));
+                return PhysicalFile(fullPath, contentType, Path.GetFileName(fullPath), enableRangeProcessing: true);
             }
 
             return Content("Dosya sunucudan silinmiş.");

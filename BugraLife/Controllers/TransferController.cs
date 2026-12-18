@@ -49,10 +49,9 @@ namespace BugraLife.Controllers
                 return Content("Dosya bulunamadı.");
 
             var provider = new FileExtensionContentTypeProvider();
-            if (!provider.TryGetContentType(filePath, out string contentType)) contentType = "application/octet-stream";
+            if (!provider.TryGetContentType(filePath, out string? contentType)) contentType = "application/octet-stream";
 
-            var fileBytes = System.IO.File.ReadAllBytes(filePath);
-            return File(fileBytes, contentType, fileName);
+            return PhysicalFile(filePath, contentType, fileName, enableRangeProcessing: true);
         }
 
         // ==========================================
