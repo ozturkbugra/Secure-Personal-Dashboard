@@ -29,3 +29,4 @@ dotnet ef database update --project BugraLife
 3. **Dark / Light Mode Kuralı:** `text-light`, `text-dark`, `bg-dark`, `bg-light`, `text-muted` ve hardcoded hex renkler **KULLANMA**; her zaman `var(--text-color)`, `.text-theme`, `var(--border-color)`, `var(--card-bg)` vb. tema-duyarlı sınıfları kullan (detay: [docs/design.md](docs/design.md)).
 4. **Dosya Güvenliği:** Yeni dosya/indirme aksiyonlarında mutlaka `IsInsideRoot()` ve `IsSafeLeafName()` kullan.
 5. **Senkron Kuralı:** Alışveriş sepetinde `_CartRow` partial ile JS `buildRow` birebir aynı yapıda tutulmalıdır.
+6. **Dokümantasyon Senkronu:** Önemli yapısal, davranışsal veya tasarımsal bir değişiklik yapıldığında ilgili `docs/*.md` dosyasını (`mimari.md`, `backend.md`, `design.md`, `frontend.md`) **her seferinde** güncelle.

@@ -18,8 +18,15 @@ namespace BugraLife.Controllers
         }
 
         // 1. LİSTELEME - BURASI TAMAM
-        public async Task<IActionResult> Index(bool showAll = false)
+        public async Task<IActionResult> Index(string? period = null, bool showAll = false)
         {
+            period = string.IsNullOrEmpty(period)
+                ? (showAll ? "all" : "this")
+                : period.ToLowerInvariant();
+
+            if (period is not ("prev" or "this" or "next" or "all"))
+                period = "this";
+
             var query = _context.Incomes
                 .AsNoTracking()
                 .Include(x => x.IncomeType)
@@ -27,15 +34,22 @@ namespace BugraLife.Controllers
                 .Include(x => x.Person)
                 .Where(x => x.is_bankmovement == false);
 
-            if (!showAll)
+            if (period != "all")
             {
                 var now = DateTime.Now;
-                query = query.Where(x => x.income_date.Month == now.Month && x.income_date.Year == now.Year);
+                var targetDate = period switch
+                {
+                    "prev" => now.AddMonths(-1),
+                    "next" => now.AddMonths(1),
+                    _ => now
+                };
+                query = query.Where(x => x.income_date.Month == targetDate.Month && x.income_date.Year == targetDate.Year);
             }
 
             var list = await query.OrderByDescending(x => x.income_date).ToListAsync();
 
-            ViewBag.ShowAll = showAll;
+            ViewBag.Period = period;
+            ViewBag.ShowAll = period == "all";
             ViewBag.IncomeTypes = await _context.IncomeTypes.AsNoTracking().Where(x => x.is_bank == false).OrderBy(x => x.incometype_order).ToListAsync();
             ViewBag.PaymentTypes = await _context.PaymentTypes.AsNoTracking().Where(x => x.is_bank == false).OrderBy(x => x.paymenttype_order).ToListAsync();
             ViewBag.Persons = await _context.Persons.AsNoTracking().Where(x => x.is_bank == false).OrderBy(x => x.person_order).ToListAsync();

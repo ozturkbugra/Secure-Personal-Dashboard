@@ -5,27 +5,35 @@
     ViewData["Title"] = "Gelirler";
     Layout = "~/Views/Shared/_Layout.cshtml";
     var trCulture = new System.Globalization.CultureInfo("tr-TR");
+    string period = ViewBag.Period as string ?? (ViewBag.ShowAll == true ? "all" : "this");
+    var now = DateTime.Now;
 }
 @Html.AntiForgeryToken()
 
 <div class="card shadow-sm border-0 mt-3">
-    <div class="card-header bg-transparent py-3 d-flex justify-content-between align-items-center">
+    <div class="card-header bg-transparent py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
 
-        <div class="d-flex align-items-center gap-3">
-            <h5 class="mb-0 fw-bold text-success"><i class="bi bi-arrow-up-circle me-2"></i>Gelir Listesi</h5>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h5 class="mb-0 fw-bold text-success me-2"><i class="bi bi-arrow-up-circle me-2"></i>Gelir Listesi</h5>
 
-            @if (ViewBag.ShowAll == true)
-            {
-                <a href="/Income/Index?showAll=false" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-calendar-month"></i> Bu Ayı Göster
+            <div class="btn-group btn-group-sm" role="group" aria-label="Dönem Filtresi">
+                <a href="/Income/Index?period=prev" title="@now.AddMonths(-1).ToString("MMMM yyyy", trCulture)"
+                   class="btn @(period == "prev" ? "btn-success" : "btn-outline-secondary")">
+                    Geçen Ay
                 </a>
-            }
-            else
-            {
-                <a href="/Income/Index?showAll=true" class="btn btn-success btn-sm">
-                    <i class="bi bi-list-ul"></i> Tümünü Göster
+                <a href="/Income/Index?period=this" title="@now.ToString("MMMM yyyy", trCulture)"
+                   class="btn @(period == "this" ? "btn-success" : "btn-outline-secondary")">
+                    Bu Ay
                 </a>
-            }
+                <a href="/Income/Index?period=next" title="@now.AddMonths(1).ToString("MMMM yyyy", trCulture)"
+                   class="btn @(period == "next" ? "btn-success" : "btn-outline-secondary")">
+                    Gelecek Ay
+                </a>
+                <a href="/Income/Index?period=all"
+                   class="btn @(period == "all" ? "btn-success" : "btn-outline-secondary")">
+                    <i class="bi bi-list-ul"></i> Tümü
+                </a>
+            </div>
         </div>
 
         <button type="button" class="btn btn-success btn-sm rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#createModal">

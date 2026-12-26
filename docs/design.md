@@ -42,3 +42,6 @@ Tema-duyarlı Fitness sınıfları kullanılır:
 ### Raporlar & Export Vurguları
 - **Taksitli İşlemler Raporu:** Son taksitler (`X/X`, ör. `6/6`) **yeşil satır + `SON TAKSİT` rozeti** ile belirgin biçimde vurgulanır.
 - **PDF/Excel Export (`Helpers/ReportExport.cs`):** Tema rengi `#667eea`.
+
+### Modal & `.aga-select` Masaüstü/Mobil Davranışı (`site.css`)
+- `modal-fullscreen-sm-down` + `modal-dialog-scrollable` kullanan modallarda (Gelir, Gider, Hızlı Gider) mobil (`< 576px`) tam ekran + iç kaydırma korunurken, masaüstünde (`@media (min-width: 576px)`) `.modal-content`, `form` ve `.modal-body` için `overflow: visible` uygulanır; böylece `.aga-select-dropdown` menüleri modal alt kenarında kırpılmadan tam listelenir.

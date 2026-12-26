@@ -36,6 +36,9 @@
 ### Cari Hareketler (`Movement/Index`)
 - Kullanıcı formda işareti elle yazmaz; **"Alacak (+) / Borç (−)"** seçici (`.dir-radio`) vardır. Tutar her zaman artı girilir; işaret JS ile gönderim anında konur (`> 0` Alacak, `< 0` Borç). Düzenlemede mevcut işaretten yön otomatik seçilir.
 
+### Gelirler (`Income/Index`) & Giderler (`Expense/Index`)
+- Liste varsayılan olarak yalnızca **Bu Ay** (`period=this`) kayıtlarını çeker; başlıkta **Geçen Ay** (`prev`), **Bu Ay** (`this`), **Gelecek Ay** (`next`) ve **Tümü** (`all`) dönem filtreleri bulunur (eski `showAll=true` parametresiyle geriye dönük uyumludur).
+
 ### Alışveriş Sepeti (`Shopping/Index`)
 - Tek sayfa **AJAX** akışı.
 - Birden fazla liste **pill sekme** olarak gösterilir (son eklenen başta, `created` desc); opsiyonel plan tarihi pill'de gösterilir.

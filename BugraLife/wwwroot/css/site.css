@@ -1078,3 +1078,24 @@ table.dataTable, .table {
         min-height: 44px;
     }
 }
+
+/* Masaüstünde (PC) modal içindeki .aga-select açılır listelerinin kırpılmaması için
+   modal-fullscreen-sm-down + modal-dialog-scrollable yalnızca mobilde (<576px) kaydırmalı kalır */
+@media (min-width: 576px) {
+    .modal-fullscreen-sm-down.modal-dialog-scrollable {
+        height: auto;
+    }
+
+    .modal-fullscreen-sm-down.modal-dialog-scrollable .modal-content {
+        max-height: none;
+        overflow: visible;
+    }
+
+    .modal-fullscreen-sm-down.modal-dialog-scrollable form {
+        overflow: visible !important;
+    }
+
+    .modal-fullscreen-sm-down.modal-dialog-scrollable .modal-body {
+        overflow-y: visible;
+    }
+}
